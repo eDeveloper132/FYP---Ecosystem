@@ -1,4 +1,4 @@
-const PurchasedItem = require('../model/PurchasedItem');
+const PurchasedItem = require('../../models/procurement/PurchasedItem');
 
 const getAllPurchasedItems = async (req, res) => {
     const purchasedItems = await PurchasedItem.find();

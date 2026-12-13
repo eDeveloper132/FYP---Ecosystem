@@ -1,4 +1,4 @@
-const Item = require('../model/Item');
+const Item = require('../../models/procurement/Item');
 
 const getAllItems = async (req, res) => {
     const items = await Item.find();

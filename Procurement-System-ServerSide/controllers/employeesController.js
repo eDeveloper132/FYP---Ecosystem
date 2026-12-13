@@ -1,4 +1,4 @@
-const Employee = require('../model/Employee');
+const Employee = require('../../models/procurement/Employee');
 
 const getAllEmployees = async (req, res) => {
     const employees = await Employee.find();

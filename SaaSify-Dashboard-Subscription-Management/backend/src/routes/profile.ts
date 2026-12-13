@@ -1,5 +1,5 @@
 import { Router, Request, Response } from 'express';
-import { User } from '../models/User';
+import { SaasifyUser as User } from '../../../../models/saasify/User.js';
 import { requireAuth } from '../middleware/auth';
 import bcrypt from 'bcryptjs';
 

@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import jwt from 'jsonwebtoken';
-import { User } from '../models/User.js';
+import { SaasifyUser as User } from '../../../../models/saasify/User.js';
 import { env } from '../config/env.js';
 import { loginRateLimit, noCache } from '../middleware/security.js';
 
