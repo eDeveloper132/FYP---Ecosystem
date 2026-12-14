@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Create Account — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div id="public-navbar"></div>
+
+  <main class="auth-wrap">
+    <div class="auth-box">
+      <div class="auth-head">
+        <div class="brand-badge" style="width:58px; height:58px; border-radius:1rem;" id="auth-logo"></div>
+        <h1>Create Account</h1>
+        <p>Join SaaSify and start managing your subscriptions</p>
+      </div>
+
+      <div class="card">
+        <div id="signup-alert" class="alert alert-error hidden"></div>
+        <form id="signup-form">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+            <div class="form-group">
+              <label class="form-label" for="firstName">First Name</label>
+              <input type="text" id="firstName" class="form-input" placeholder="John" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="lastName">Last Name</label>
+              <input type="text" id="lastName" class="form-input" placeholder="Doe" required />
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="email">Email Address</label>
+            <input type="email" id="email" class="form-input" placeholder="john@example.com" required />
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <div class="input-icon-wrap">
+              <input type="password" id="password" class="form-input" placeholder="Create a strong password" minlength="8" required />
+              <button type="button" class="pw-toggle" id="toggle-pw"></button>
+            </div>
+            <div class="req-list" id="pw-reqs">
+              <span id="req-len">• At least 8 characters</span>
+              <span id="req-upper">• One uppercase letter</span>
+              <span id="req-lower">• One lowercase letter</span>
+              <span id="req-num">• One number</span>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="confirmPassword">Confirm Password</label>
+            <input type="password" id="confirmPassword" class="form-input" placeholder="Confirm your password" required />
+          </div>
+
+          <label style="display:flex; align-items:flex-start; gap:0.55rem; font-size:0.85rem; margin-bottom:1.25rem; cursor:pointer;">
+            <input type="checkbox" id="agreeTerms" style="margin-top:0.2rem;" required />
+            <span>I agree to the Terms of Service and Privacy Policy</span>
+          </label>
+
+          <button type="submit" id="btn-submit" class="btn btn-primary btn-block">Create Account →</button>
+        </form>
+      </div>
+
+      <p style="text-align:center; margin-top:1.25rem; color:var(--fg-muted); font-size:0.9rem;">
+        Already have an account? <a href="login.html" style="color:var(--primary); font-weight:600;">Sign in here</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    SaaSify.renderPublicNavbar();
+    document.getElementById('auth-logo').innerHTML = SaaSify.icon('sparkles', 28);
+    document.getElementById('toggle-pw').innerHTML = SaaSify.icon('eye', 18);
+
+    const pwInput = document.getElementById('password');
+    document.getElementById('toggle-pw').addEventListener('click', () => {
+      pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+    });
+
+    pwInput.addEventListener('input', () => {
+      const v = pwInput.value;
+      document.getElementById('req-len').className = v.length >= 8 ? 'req-met' : '';
+      document.getElementById('req-upper').className = /[A-Z]/.test(v) ? 'req-met' : '';
+      document.getElementById('req-lower').className = /[a-z]/.test(v) ? 'req-met' : '';
+      document.getElementById('req-num').className = /\d/.test(v) ? 'req-met' : '';
+    });
+
+    document.getElementById('signup-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById('signup-alert');
+      alertEl.classList.add('hidden');
+
+      if (pwInput.value !== document.getElementById('confirmPassword').value) {
+        alertEl.textContent = 'Passwords do not match';
+        alertEl.classList.remove('hidden');
+        return;
+      }
+
+      const btn = document.getElementById('btn-submit');
+      btn.disabled = true;
+      btn.textContent = 'Creating Account...';
+
+      try {
+        const csrf = await SaaSify.fetchCsrfToken();
+        const name = `${document.getElementById('firstName').value.trim()} ${document.getElementById('lastName').value.trim()}`.trim();
+        const res = await SaaSify.post(
+          '/api/auth/signup',
+          {
+            email: document.getElementById('email').value.trim(),
+            password: pwInput.value,
+            name
+          },
+          csrf
+        );
+        SaaSify.setCachedUser({ _id: res.id, name: res.name, email: res.email, role: res.role, createdAt: new Date().toISOString() });
+        SaaSify.toast('Account created! Redirecting to login...', 'success');
+        setTimeout(() => { window.location.href = 'login.html'; }, 800);
+      } catch (err) {
+        alertEl.textContent = err.message || 'Signup failed';
+        alertEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create Account →';
+      }
+    });
+  </script>
+</body>
+</html>

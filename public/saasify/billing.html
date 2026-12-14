@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Billing & Payments — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div class="dash-shell">
+    <aside class="dash-sidebar" id="dash-sidebar"></aside>
+    <div class="dash-main">
+      <header class="dash-topbar" id="dash-topbar"></header>
+      <main class="dash-content">
+        <div class="page-head">
+          <div>
+            <h1>Billing & Payments</h1>
+            <p>Manage your payment methods and view transaction history</p>
+          </div>
+        </div>
+
+        <!-- Billing Summary -->
+        <div class="grid-3" style="margin-bottom:1.5rem;">
+          <div class="card">
+            <div style="color:var(--fg-muted); font-size:0.88rem; margin-bottom:0.35rem;">This Month</div>
+            <div id="sum-month" style="font-size:2rem; font-weight:800;">$15.99</div>
+            <div style="font-size:0.82rem; color:var(--fg-muted);">Total spent this month</div>
+          </div>
+          <div class="card">
+            <div style="color:var(--fg-muted); font-size:0.88rem; margin-bottom:0.35rem;">All Time</div>
+            <div id="sum-all" style="font-size:2rem; font-weight:800;">$80.96</div>
+            <div style="font-size:0.82rem; color:var(--fg-muted);">Total spent all time</div>
+          </div>
+          <div class="card">
+            <div style="color:var(--fg-muted); font-size:0.88rem; margin-bottom:0.35rem;">Next Payment</div>
+            <div style="font-size:2rem; font-weight:800;">$15.99</div>
+            <div style="font-size:0.82rem; color:var(--fg-muted);">Netflix — Upcoming renewal</div>
+          </div>
+        </div>
+
+        <!-- Payment Methods -->
+        <div class="card" style="margin-bottom:1.5rem;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.15rem;">
+            <h2 style="font-size:1.2rem;">Payment Methods</h2>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-add-method">+ Add Method</button>
+          </div>
+          <div id="methods-list" style="display:flex; flex-direction:column; gap:0.75rem;"></div>
+        </div>
+
+        <!-- Transaction History -->
+        <div class="card">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.15rem;">
+            <h2 style="font-size:1.2rem;">Transaction History</h2>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-export-csv">Export CSV</button>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr><th>Description</th><th>Subscription</th><th>Amount</th><th>Date</th><th>Status</th></tr>
+              </thead>
+              <tbody id="tx-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    SaaSify.renderDashboardShell('billing');
+
+    let methods = [
+      { id: '1', brand: 'Visa', last4: '4242', exp: '12/2026', isDefault: true },
+      { id: '2', brand: 'Mastercard', last4: '5555', exp: '08/2027', isDefault: false }
+    ];
+
+    const transactions = [
+      { id: '1', description: 'Netflix Premium', subscription: 'Netflix', amount: 15.99, date: '2026-12-01', status: 'completed' },
+      { id: '2', description: 'Adobe Creative Cloud', subscription: 'Adobe CC', amount: 52.99, date: '2026-11-15', status: 'completed' },
+      { id: '3', description: 'Spotify Premium', subscription: 'Spotify', amount: 9.99, date: '2026-11-01', status: 'completed' },
+      { id: '4', description: 'Google Drive Storage', subscription: 'Google Drive', amount: 1.99, date: '2026-10-15', status: 'completed' }
+    ];
+
+    function renderMethods() {
+      document.getElementById('methods-list').innerHTML = methods.map((m) => `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.75rem; padding:1rem; border:1px solid var(--border); border-radius:0.85rem;">
+          <div style="display:flex; align-items:center; gap:0.9rem;">
+            <div style="width:48px; height:32px; border-radius:0.45rem; background:var(--accent-grad); color:#fff; display:flex; align-items:center; justify-content:center;">${SaaSify.icon('billing', 18)}</div>
+            <div>
+              <div style="font-weight:600;">${SaaSify.escapeHtml(m.brand)} •••• ${SaaSify.escapeHtml(m.last4)} ${m.isDefault ? '<span class="badge badge-success">Default</span>' : ''}</div>
+              <div style="font-size:0.8rem; color:var(--fg-muted);">Expires ${SaaSify.escapeHtml(m.exp)}</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:0.45rem;">
+            ${!m.isDefault ? `<button class="btn btn-sm btn-secondary" onclick="makeDefault('${m.id}')">Set Default</button>` : ''}
+            ${!m.isDefault ? `<button class="btn btn-sm btn-danger-outline" onclick="removeMethod('${m.id}')">Remove</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.makeDefault = function (id) {
+      methods = methods.map((m) => ({ ...m, isDefault: m.id === id }));
+      renderMethods();
+      SaaSify.toast('Default payment method updated', 'success');
+    };
+
+    window.removeMethod = function (id) {
+      methods = methods.filter((m) => m.id !== id);
+      renderMethods();
+      SaaSify.toast('Payment method removed', 'info');
+    };
+
+    document.getElementById('btn-add-method').addEventListener('click', () => {
+      const last4 = prompt('Enter last 4 digits of card (e.g., 1881):');
+      if (!last4 || !/^\d{4}$/.test(last4.trim())) return;
+      methods.push({ id: String(Date.now()), brand: 'Visa', last4: last4.trim(), exp: '12/2028', isDefault: false });
+      renderMethods();
+      SaaSify.toast('Payment method added', 'success');
+    });
+
+    document.getElementById('sum-all').textContent = '$' + transactions.reduce((s, t) => s + t.amount, 0).toFixed(2);
+    document.getElementById('tx-tbody').innerHTML = transactions.map((t) => `
+      <tr>
+        <td><strong>${SaaSify.escapeHtml(t.description)}</strong></td>
+        <td style="color:var(--fg-muted);">${SaaSify.escapeHtml(t.subscription)}</td>
+        <td><strong>$${t.amount.toFixed(2)}</strong></td>
+        <td style="color:var(--fg-muted);">${SaaSify.escapeHtml(t.date)}</td>
+        <td><span class="badge badge-success">${SaaSify.escapeHtml(t.status)}</span></td>
+      </tr>
+    `).join('');
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const csv = ['Description,Subscription,Amount,Date,Status', ...transactions.map((t) => `"${t.description}","${t.subscription}",${t.amount},${t.date},${t.status}`)].join('\n');
+      const blob = new Blob([csv], { type: 'text/csv' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'saasify-transactions.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+
+    renderMethods();
+  </script>
+</body>
+</html>

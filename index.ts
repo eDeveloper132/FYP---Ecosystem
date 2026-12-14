@@ -6,11 +6,15 @@ import { env } from './config/env.js';
 import { connectDatabase } from './config/db.js';
 import { seedDefaultUsers } from './config/seed.js';
 import apiRoutes from './routes/index.js';
+import { securityHeaders, globalRateLimit } from './middlewares/saasify-security.middleware.js';
 import { notFoundHandler } from './middlewares/not-found.middleware.js';
 import { errorHandler } from './middlewares/error.middleware.js';
 
 export const app = express();
 
+app.set('trust proxy', 1);
+app.use(securityHeaders);
+app.use(globalRateLimit);
 app.use(
   cors({
     origin: true,
@@ -21,10 +25,15 @@ app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
+// Root health check (matches SaaSify's GET /health)
+app.get('/health', (_req, res) => {
+  res.status(200).json({ ok: true });
+});
+
 // Serve MedicPOS static HTML frontend
 app.use(express.static('public'));
 
-// Mount MedicPOS backend API
+// Mount unified ecosystem API (MedicPOS + SaaSify)
 app.use('/api', apiRoutes);
 app.use('/api', notFoundHandler);
 
@@ -38,12 +47,12 @@ async function startServer(): Promise<void> {
   }
 
   app.listen(env.port, () => {
-    console.log(chalk.green(`MedicPOS Server running at http://localhost:${env.port}`));
+    console.log(chalk.green(`Ecosystem Server (MedicPOS + SaaSify) running at http://localhost:${env.port}`));
     console.log(chalk.blue(`API Health Check: http://localhost:${env.port}/api/health`));
   });
 }
 
 startServer().catch((err) => {
-  console.error(chalk.red('Failed to start MedicPOS server:'), err);
+  console.error(chalk.red('Failed to start server:'), err);
   process.exit(1);
 });

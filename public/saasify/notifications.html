@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Notifications — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div class="dash-shell">
+    <aside class="dash-sidebar" id="dash-sidebar"></aside>
+    <div class="dash-main">
+      <header class="dash-topbar" id="dash-topbar"></header>
+      <main class="dash-content">
+        <div class="page-head">
+          <div>
+            <h1>Notifications</h1>
+            <p id="unread-subtitle">Loading notifications...</p>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-mark-all">Mark All Read</button>
+        </div>
+
+        <div style="display:flex; gap:0.5rem; margin-bottom:1.25rem;">
+          <button type="button" class="btn btn-sm btn-primary" data-filter="all">All</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-filter="unread">Unread</button>
+          <button type="button" class="btn btn-sm btn-secondary" data-filter="read">Read</button>
+        </div>
+
+        <div id="notif-list" style="display:flex; flex-direction:column; gap:0.85rem;"></div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    SaaSify.renderDashboardShell('notifications');
+
+    let filter = 'all';
+    let notifications = [
+      { id: '1', title: 'Netflix Renewal Due', message: 'Your Netflix subscription will renew in 3 days for $15.99', type: 'primary', read: false, date: 'Dec 12, 2026' },
+      { id: '2', title: 'Spotify Paused', message: 'Your Spotify subscription has been paused successfully', type: 'success', read: false, date: 'Dec 11, 2026' },
+      { id: '3', title: 'Adobe CC Price Increase', message: 'Adobe Creative Cloud pricing will increase by $2/month starting next quarter', type: 'warning', read: true, date: 'Dec 10, 2026' },
+      { id: '4', title: 'New Feature Available', message: 'Budget alerts are now available! Set spending limits for your subscriptions', type: 'primary', read: true, date: 'Dec 09, 2026' }
+    ];
+
+    function render() {
+      const unread = notifications.filter((n) => !n.read).length;
+      document.getElementById('unread-subtitle').textContent = unread > 0 ? `${unread} unread notification(s)` : 'All caught up!';
+      document.getElementById('btn-mark-all').classList.toggle('hidden', unread === 0);
+
+      const filtered = notifications.filter((n) => filter === 'all' || (filter === 'unread' ? !n.read : n.read));
+      const listEl = document.getElementById('notif-list');
+      if (filtered.length === 0) {
+        listEl.innerHTML = '<div class="card" style="text-align:center; padding:3rem; color:var(--fg-muted);">No notifications to show.</div>';
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((n) => `
+        <div class="card" style="${!n.read ? 'border-color:var(--primary);' : ''}">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:1rem;">
+            <div>
+              <div style="display:flex; align-items:center; gap:0.5rem; margin-bottom:0.25rem;">
+                <h3 style="font-size:1.02rem;">${SaaSify.escapeHtml(n.title)}</h3>
+                ${!n.read ? '<span class="badge badge-primary">New</span>' : ''}
+              </div>
+              <p style="color:var(--fg-soft); font-size:0.9rem;">${SaaSify.escapeHtml(n.message)}</p>
+              <div style="font-size:0.78rem; color:var(--fg-muted); margin-top:0.35rem;">${SaaSify.escapeHtml(n.date)}</div>
+            </div>
+            <div style="display:flex; gap:0.4rem;">
+              ${!n.read ? `<button class="btn btn-sm btn-secondary" onclick="markRead('${n.id}')">Mark Read</button>` : ''}
+              <button class="btn btn-sm btn-danger-outline" onclick="removeNotif('${n.id}')">✕</button>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    window.markRead = function (id) {
+      notifications = notifications.map((n) => (n.id === id ? { ...n, read: true } : n));
+      render();
+    };
+    window.removeNotif = function (id) {
+      notifications = notifications.filter((n) => n.id !== id);
+      render();
+    };
+
+    document.getElementById('btn-mark-all').addEventListener('click', () => {
+      notifications = notifications.map((n) => ({ ...n, read: true }));
+      render();
+    });
+
+    document.querySelectorAll('[data-filter]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        filter = btn.dataset.filter;
+        document.querySelectorAll('[data-filter]').forEach((b) => {
+          b.className = `btn btn-sm ${b === btn ? 'btn-primary' : 'btn-secondary'}`;
+        });
+        render();
+      });
+    });
+
+    render();
+  </script>
+</body>
+</html>

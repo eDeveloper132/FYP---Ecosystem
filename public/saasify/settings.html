@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Settings — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div class="dash-shell">
+    <aside class="dash-sidebar" id="dash-sidebar"></aside>
+    <div class="dash-main">
+      <header class="dash-topbar" id="dash-topbar"></header>
+      <main class="dash-content" style="max-width:860px;">
+        <div class="page-head">
+          <div>
+            <h1>Settings</h1>
+            <p>Manage your notification preferences, appearance, and account security</p>
+          </div>
+        </div>
+
+        <!-- Notification Preferences -->
+        <section class="card" style="margin-bottom:1.5rem;">
+          <h2 style="font-size:1.2rem; margin-bottom:1rem;">Notification Preferences</h2>
+          <div style="display:flex; flex-direction:column; gap:1rem;">
+            <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+              <div>
+                <div style="font-weight:600;">Email Notifications</div>
+                <div style="font-size:0.84rem; color:var(--fg-muted);">Receive subscription updates via email</div>
+              </div>
+              <input type="checkbox" id="pref-email" checked />
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+              <div>
+                <div style="font-weight:600;">Renewal Reminders</div>
+                <div style="font-size:0.84rem; color:var(--fg-muted);">Get notified 3 days before subscription renewals</div>
+              </div>
+              <input type="checkbox" id="pref-renewal" checked />
+            </label>
+            <label style="display:flex; justify-content:space-between; align-items:center; cursor:pointer;">
+              <div>
+                <div style="font-weight:600;">Payment Alerts</div>
+                <div style="font-size:0.84rem; color:var(--fg-muted);">Immediate alerts for failed or unusual charges</div>
+              </div>
+              <input type="checkbox" id="pref-payment" checked />
+            </label>
+          </div>
+          <div style="margin-top:1.25rem;">
+            <button type="button" class="btn btn-primary btn-sm" id="btn-save-prefs">Save Preferences</button>
+          </div>
+        </section>
+
+        <!-- Security & Appearance -->
+        <section class="card" style="margin-bottom:1.5rem;">
+          <h2 style="font-size:1.2rem; margin-bottom:1rem;">Security & Appearance</h2>
+          <div style="display:flex; gap:0.75rem; flex-wrap:wrap;">
+            <a href="profile.html" class="btn btn-secondary">Change Password</a>
+            <button type="button" class="btn btn-secondary" onclick="SaaSify.toggleTheme()">Switch Light / Dark Theme</button>
+            <button type="button" class="btn btn-secondary" onclick="SaaSify.toast('Two-Factor Authentication setup coming soon', 'info')">Enable Two-Factor Authentication</button>
+          </div>
+        </section>
+
+        <!-- Danger Zone -->
+        <section class="card" style="border-color:rgba(239,68,68,0.4);">
+          <h2 style="font-size:1.2rem; color:var(--danger); margin-bottom:0.5rem;">Danger Zone</h2>
+          <p style="font-size:0.88rem; color:var(--fg-muted); margin-bottom:1rem;">Manage permanent account deletion in your Profile settings.</p>
+          <a href="profile.html" class="btn btn-danger">Go to Account Deletion</a>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    SaaSify.renderDashboardShell('settings');
+
+    const PREFS_KEY = 'saasify_prefs_v1';
+    try {
+      const saved = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}');
+      if (typeof saved.email === 'boolean') document.getElementById('pref-email').checked = saved.email;
+      if (typeof saved.renewal === 'boolean') document.getElementById('pref-renewal').checked = saved.renewal;
+      if (typeof saved.payment === 'boolean') document.getElementById('pref-payment').checked = saved.payment;
+    } catch { /* ignore */ }
+
+    document.getElementById('btn-save-prefs').addEventListener('click', () => {
+      localStorage.setItem(PREFS_KEY, JSON.stringify({
+        email: document.getElementById('pref-email').checked,
+        renewal: document.getElementById('pref-renewal').checked,
+        payment: document.getElementById('pref-payment').checked
+      }));
+      SaaSify.toast('Preferences saved!', 'success');
+    });
+  </script>
+</body>
+</html>

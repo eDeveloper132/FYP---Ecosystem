@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div id="public-navbar"></div>
+
+  <main class="auth-wrap">
+    <div class="auth-box">
+      <div class="auth-head">
+        <div class="brand-badge" style="width:58px; height:58px; border-radius:1rem;" id="auth-logo"></div>
+        <h1>Welcome Back</h1>
+        <p>Sign in to your SaaSify account</p>
+      </div>
+
+      <div class="card">
+        <div id="login-alert" class="alert alert-error hidden"></div>
+        <form id="login-form">
+          <div class="form-group">
+            <label class="form-label" for="email">Email Address</label>
+            <input type="email" id="email" class="form-input" placeholder="Enter your email" required autocomplete="email" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="password">Password</label>
+            <div class="input-icon-wrap">
+              <input type="password" id="password" class="form-input" placeholder="Enter your password" required autocomplete="current-password" />
+              <button type="button" class="pw-toggle" id="toggle-pw" aria-label="Toggle password"></button>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.25rem; font-size:0.86rem;">
+            <label style="display:flex; align-items:center; gap:0.45rem; cursor:pointer;">
+              <input type="checkbox" /> Remember me
+            </label>
+            <a href="forgot-password.html" style="color:var(--primary); font-weight:600;">Forgot password?</a>
+          </div>
+
+          <button type="submit" id="btn-submit" class="btn btn-primary btn-block">Sign In →</button>
+        </form>
+
+        <div style="text-align:center; margin:1.25rem 0; color:var(--fg-muted); font-size:0.82rem;">Or continue with</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+          <button type="button" class="btn btn-secondary" onclick="SaaSify.toast('Google OAuth is a placeholder endpoint (501)', 'info')">Google</button>
+          <button type="button" class="btn btn-secondary" onclick="SaaSify.toast('Facebook OAuth is a placeholder endpoint (501)', 'info')">Facebook</button>
+        </div>
+      </div>
+
+      <p style="text-align:center; margin-top:1.25rem; color:var(--fg-muted); font-size:0.9rem;">
+        Don't have an account? <a href="signup.html" style="color:var(--primary); font-weight:600;">Sign up for free</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    SaaSify.renderPublicNavbar();
+    document.getElementById('auth-logo').innerHTML = SaaSify.icon('sparkles', 28);
+    document.getElementById('toggle-pw').innerHTML = SaaSify.icon('eye', 18);
+
+    const pwInput = document.getElementById('password');
+    document.getElementById('toggle-pw').addEventListener('click', () => {
+      pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const alertEl = document.getElementById('login-alert');
+      const btn = document.getElementById('btn-submit');
+      alertEl.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+
+      try {
+        const csrf = await SaaSify.fetchCsrfToken();
+        const res = await SaaSify.post(
+          '/api/auth/login',
+          {
+            email: document.getElementById('email').value.trim(),
+            password: pwInput.value
+          },
+          csrf
+        );
+        SaaSify.setCachedUser({
+          _id: res.id,
+          name: res.name,
+          email: res.email,
+          role: res.role,
+          createdAt: new Date().toISOString()
+        });
+        window.location.href = 'dashboard.html';
+      } catch (err) {
+        alertEl.textContent = err.message || 'Login failed';
+        alertEl.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Sign In →';
+      }
+    });
+  </script>
+</body>
+</html>

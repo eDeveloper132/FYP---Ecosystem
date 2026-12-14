@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div class="dash-shell">
+    <aside class="dash-sidebar" id="dash-sidebar"></aside>
+    <div class="dash-main">
+      <header class="dash-topbar" id="dash-topbar"></header>
+      <main class="dash-content">
+        <div class="page-head">
+          <div>
+            <h1>Analytics Dashboard</h1>
+            <p>Smart insights and analytics for your subscriptions</p>
+          </div>
+          <button type="button" class="btn btn-secondary" id="btn-toggle-details">Hide Details</button>
+        </div>
+
+        <!-- KPI Summary -->
+        <div class="grid-4" style="margin-bottom:1.5rem;">
+          <div class="card"><div style="color:var(--fg-muted); font-size:0.84rem;">Total Subscriptions</div><div id="a-total" style="font-size:2rem; font-weight:800; color:#4f46e5;">0</div></div>
+          <div class="card"><div style="color:var(--fg-muted); font-size:0.84rem;">Monthly Spending</div><div id="a-monthly" style="font-size:2rem; font-weight:800; color:#10b981;">$0.00</div></div>
+          <div class="card"><div style="color:var(--fg-muted); font-size:0.84rem;">Active Services</div><div id="a-active" style="font-size:2rem; font-weight:800; color:#3b82f6;">0</div></div>
+          <div class="card"><div style="color:var(--fg-muted); font-size:0.84rem;">Avg. per Service</div><div id="a-avg" style="font-size:2rem; font-weight:800; color:#9333ea;">$0.00</div></div>
+        </div>
+
+        <!-- Category Filter -->
+        <div class="card" style="margin-bottom:1.25rem;">
+          <h3 style="font-size:1.05rem; margin-bottom:0.85rem;">Filter by Category</h3>
+          <div id="cat-pills" style="display:flex; gap:0.5rem; flex-wrap:wrap;"></div>
+        </div>
+
+        <!-- Charts -->
+        <div class="grid-2" style="margin-bottom:1.25rem;">
+          <div class="card">
+            <h3 style="font-size:1.1rem; margin-bottom:0.35rem;">Monthly Spending Trend</h3>
+            <p style="font-size:0.84rem; color:var(--fg-muted); margin-bottom:1rem;">Last 6 months recurring spend</p>
+            <div class="bar-chart" id="monthly-bar-chart"></div>
+          </div>
+
+          <div class="card">
+            <h3 style="font-size:1.1rem; margin-bottom:0.35rem;">Spending by Category</h3>
+            <p style="font-size:0.84rem; color:var(--fg-muted); margin-bottom:1rem;">Proportion of monthly budget</p>
+            <div id="category-bars"></div>
+          </div>
+        </div>
+
+        <!-- Detailed Table -->
+        <div class="card table-wrap" id="details-card">
+          <h3 style="font-size:1.1rem; margin-bottom:1rem;">Subscription Breakdown</h3>
+          <table class="data-table">
+            <thead>
+              <tr><th>Service</th><th>Category</th><th>Price / mo</th><th>Annualized</th><th>Renewal</th><th>Status</th></tr>
+            </thead>
+            <tbody id="analytics-tbody"></tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    SaaSify.renderDashboardShell('analytics');
+
+    const subs = SaaSify.getSubscriptions();
+    let selectedCategory = 'all';
+    let showDetails = true;
+
+    const monthlyTrend = [
+      { month: 'Jan', amount: 89.99 },
+      { month: 'Feb', amount: 95.99 },
+      { month: 'Mar', amount: 102.99 },
+      { month: 'Apr', amount: 98.99 },
+      { month: 'May', amount: 105.99 },
+      { month: 'Jun', amount: Number(subs.reduce((s, i) => s + Number(i.price || 0), 0).toFixed(2)) || 112.99 }
+    ];
+
+    const colors = { Entertainment: '#8b5cf6', Work: '#06b6d4', Tools: '#10b981', Other: '#f59e0b' };
+
+    function renderAnalytics() {
+      const filtered = selectedCategory === 'all' ? subs : subs.filter((s) => s.category === selectedCategory);
+      const totalMonthly = filtered.reduce((s, i) => s + Number(i.price || 0), 0);
+      const activeCount = filtered.filter((s) => s.status === 'active').length;
+
+      document.getElementById('a-total').textContent = filtered.length;
+      document.getElementById('a-monthly').textContent = '$' + totalMonthly.toFixed(2);
+      document.getElementById('a-active').textContent = activeCount;
+      document.getElementById('a-avg').textContent = '$' + (filtered.length ? (totalMonthly / filtered.length).toFixed(2) : '0.00');
+
+      const counts = subs.reduce((acc, s) => { acc[s.category] = (acc[s.category] || 0) + 1; return acc; }, {});
+      const pills = document.getElementById('cat-pills');
+      pills.innerHTML = `<button class="btn btn-sm ${selectedCategory === 'all' ? 'btn-primary' : 'btn-secondary'}" onclick="setCategory('all')">All Categories (${subs.length})</button>` +
+        Object.entries(counts).map(([c, n]) =>
+          `<button class="btn btn-sm ${selectedCategory === c ? 'btn-primary' : 'btn-secondary'}" onclick="setCategory('${SaaSify.escapeHtml(c)}')">${SaaSify.escapeHtml(c)} (${n})</button>`
+        ).join('');
+
+      // Monthly bar chart
+      const maxVal = Math.max(...monthlyTrend.map((m) => m.amount), 1);
+      document.getElementById('monthly-bar-chart').innerHTML = monthlyTrend.map((m) => {
+        const pct = Math.max(12, Math.round((m.amount / maxVal) * 100));
+        return `
+          <div class="bar-col">
+            <span class="bar-val">$${m.amount.toFixed(0)}</span>
+            <div class="bar-fill" style="height:${pct}%;"></div>
+            <span class="bar-label">${m.month}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Category spend bars
+      const catSpend = subs.reduce((acc, s) => { acc[s.category] = (acc[s.category] || 0) + Number(s.price || 0); return acc; }, {});
+      const grandTotal = Object.values(catSpend).reduce((a, b) => a + b, 0) || 1;
+      document.getElementById('category-bars').innerHTML = Object.entries(catSpend).map(([cat, amt]) => {
+        const pct = Math.round((amt / grandTotal) * 100);
+        return `
+          <div class="progress-row">
+            <div class="progress-head"><span><strong>${SaaSify.escapeHtml(cat)}</strong></span><span>$${amt.toFixed(2)} (${pct}%)</span></div>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%; background:${colors[cat] || '#6366f1'};"></div></div>
+          </div>
+        `;
+      }).join('');
+
+      document.getElementById('analytics-tbody').innerHTML = filtered.map((s) => `
+        <tr>
+          <td><strong>${SaaSify.escapeHtml(s.name)}</strong></td>
+          <td>${SaaSify.escapeHtml(s.category)}</td>
+          <td>$${Number(s.price).toFixed(2)}</td>
+          <td><strong>$${(Number(s.price) * 12).toFixed(2)}</strong></td>
+          <td>${SaaSify.escapeHtml(s.renewalDate)}</td>
+          <td><span class="badge ${s.status === 'active' ? 'badge-success' : (s.status === 'paused' ? 'badge-warning' : 'badge-danger')}">${SaaSify.escapeHtml(s.status)}</span></td>
+        </tr>
+      `).join('');
+    }
+
+    window.setCategory = function (cat) {
+      selectedCategory = cat;
+      renderAnalytics();
+    };
+
+    document.getElementById('btn-toggle-details').addEventListener('click', function () {
+      showDetails = !showDetails;
+      document.getElementById('details-card').classList.toggle('hidden', !showDetails);
+      this.textContent = showDetails ? 'Hide Details' : 'Show Details';
+    });
+
+    renderAnalytics();
+  </script>
+</body>
+</html>

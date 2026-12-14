@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Subscriptions Dashboard — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div class="dash-shell">
+    <aside class="dash-sidebar" id="dash-sidebar"></aside>
+    <div class="dash-main">
+      <header class="dash-topbar" id="dash-topbar"></header>
+      <main class="dash-content">
+        <div class="page-head">
+          <div>
+            <h1>Subscriptions</h1>
+            <p>Manage and track all your recurring subscriptions</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-add-sub">+ Add Subscription</button>
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="grid-4" style="margin-bottom:1.5rem;">
+          <div class="stat-grad stat-grad-indigo">
+            <div class="stat-grad-top"><span>Active</span><span class="stat-grad-val" id="stat-active">0</span></div>
+            <div style="opacity:0.9;">Active Subscriptions</div>
+          </div>
+          <div class="stat-grad stat-grad-green">
+            <div class="stat-grad-top"><span>Monthly</span><span class="stat-grad-val" id="stat-monthly">$0.00</span></div>
+            <div style="opacity:0.9;">Monthly Spending</div>
+          </div>
+          <div class="stat-grad stat-grad-orange">
+            <div class="stat-grad-top"><span>7 Days</span><span class="stat-grad-val" id="stat-upcoming">0</span></div>
+            <div style="opacity:0.9;">Renewing This Week</div>
+          </div>
+          <div class="stat-grad stat-grad-blue">
+            <div class="stat-grad-top"><span>Total</span><span class="stat-grad-val" id="stat-total">0</span></div>
+            <div style="opacity:0.9;">Total Services</div>
+          </div>
+        </div>
+
+        <!-- Filters -->
+        <div class="card" style="margin-bottom:1.25rem;">
+          <div style="display:grid; grid-template-columns:2fr 1fr 1fr auto; gap:0.75rem; align-items:center;">
+            <input type="text" id="q" class="form-input" placeholder="Search subscriptions..." />
+            <select id="status-filter" class="form-select">
+              <option value="all">All Statuses</option>
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="canceled">Canceled</option>
+            </select>
+            <select id="category-filter" class="form-select">
+              <option value="all">All Categories</option>
+              <option value="Entertainment">Entertainment</option>
+              <option value="Work">Work</option>
+              <option value="Tools">Tools</option>
+              <option value="Other">Other</option>
+            </select>
+            <div style="display:flex; gap:0.35rem;">
+              <button type="button" class="btn btn-sm btn-primary" id="btn-grid">Grid</button>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-list">List</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subscriptions Output -->
+        <div id="subs-output"></div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Add / Edit Subscription Modal -->
+  <div id="sub-modal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h3 id="modal-title" style="font-size:1.2rem;">Add Subscription</h3>
+        <button type="button" class="btn btn-sm btn-secondary" onclick="closeSubModal()">✕</button>
+      </div>
+      <form id="sub-form">
+        <input type="hidden" id="sub-id" />
+        <div class="form-group">
+          <label class="form-label" for="sub-name">Service Name</label>
+          <input type="text" id="sub-name" class="form-input" placeholder="e.g., Netflix, Figma" required />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+          <div class="form-group">
+            <label class="form-label" for="sub-price">Monthly Price ($)</label>
+            <input type="number" id="sub-price" class="form-input" step="0.01" min="0" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sub-renewal">Renewal Date</label>
+            <input type="date" id="sub-renewal" class="form-input" required />
+          </div>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:0.75rem;">
+          <div class="form-group">
+            <label class="form-label" for="sub-category">Category</label>
+            <select id="sub-category" class="form-select">
+              <option value="Entertainment">Entertainment</option>
+              <option value="Work">Work</option>
+              <option value="Tools">Tools</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="sub-status">Status</label>
+            <select id="sub-status" class="form-select">
+              <option value="active">Active</option>
+              <option value="paused">Paused</option>
+              <option value="canceled">Canceled</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sub-desc">Description</label>
+          <input type="text" id="sub-desc" class="form-input" placeholder="Optional note" />
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1rem;">
+          <button type="button" class="btn btn-secondary" onclick="closeSubModal()">Cancel</button>
+          <button type="submit" class="btn btn-primary">Save Subscription</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    SaaSify.renderDashboardShell('dashboard');
+
+    let items = SaaSify.getSubscriptions();
+    let viewMode = 'grid';
+
+    function badgeFor(status) {
+      if (status === 'active') return 'badge-success';
+      if (status === 'paused') return 'badge-warning';
+      return 'badge-danger';
+    }
+
+    function render() {
+      const q = document.getElementById('q').value.trim().toLowerCase();
+      const st = document.getElementById('status-filter').value;
+      const cat = document.getElementById('category-filter').value;
+
+      const filtered = items.filter((it) => {
+        return (!q || it.name.toLowerCase().includes(q)) &&
+          (st === 'all' || it.status === st) &&
+          (cat === 'all' || it.category === cat);
+      });
+
+      const active = items.filter((i) => i.status === 'active');
+      document.getElementById('stat-active').textContent = active.length;
+      document.getElementById('stat-monthly').textContent = '$' + active.reduce((s, i) => s + Number(i.price || 0), 0).toFixed(2);
+      const upcoming = active.filter((i) => {
+        const diff = Math.ceil((new Date(i.renewalDate).getTime() - Date.now()) / 86400000);
+        return diff >= 0 && diff <= 7;
+      }).length;
+      document.getElementById('stat-upcoming').textContent = upcoming;
+      document.getElementById('stat-total').textContent = items.length;
+
+      const out = document.getElementById('subs-output');
+      if (filtered.length === 0) {
+        out.innerHTML = '<div class="card" style="text-align:center; padding:3rem;"><p style="color:var(--fg-muted);">No subscriptions match your filter.</p></div>';
+        return;
+      }
+
+      if (viewMode === 'grid') {
+        out.innerHTML = `<div class="grid-3">${filtered.map((s) => `
+          <div class="card card-hover">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.75rem;">
+              <div>
+                <h3 style="font-size:1.15rem;">${SaaSify.escapeHtml(s.name)}</h3>
+                <span style="font-size:0.82rem; color:var(--fg-muted);">${SaaSify.escapeHtml(s.category)}</span>
+              </div>
+              <span class="badge ${badgeFor(s.status)}">${SaaSify.escapeHtml(s.status)}</span>
+            </div>
+            <div style="font-size:1.6rem; font-weight:800; margin-bottom:0.3rem;">$${Number(s.price).toFixed(2)}<span style="font-size:0.82rem; font-weight:500; color:var(--fg-muted);">/mo</span></div>
+            <p style="font-size:0.84rem; color:var(--fg-muted); margin-bottom:0.4rem;">${SaaSify.escapeHtml(s.description || 'Recurring subscription')}</p>
+            <p style="font-size:0.8rem; color:var(--fg-muted); margin-bottom:1rem;">Renews: <strong>${SaaSify.escapeHtml(s.renewalDate)}</strong></p>
+            <div style="display:flex; gap:0.5rem;">
+              <button class="btn btn-sm btn-secondary" onclick="openSubModal('${s.id}')">Edit</button>
+              <button class="btn btn-sm btn-danger-outline" onclick="deleteSub('${s.id}')">Delete</button>
+            </div>
+          </div>
+        `).join('')}</div>`;
+      } else {
+        out.innerHTML = `<div class="card table-wrap"><table class="data-table">
+          <thead><tr><th>Service</th><th>Category</th><th>Price</th><th>Renewal</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody>${filtered.map((s) => `
+            <tr>
+              <td><strong>${SaaSify.escapeHtml(s.name)}</strong><div style="font-size:0.8rem; color:var(--fg-muted);">${SaaSify.escapeHtml(s.description || '')}</div></td>
+              <td>${SaaSify.escapeHtml(s.category)}</td>
+              <td><strong>$${Number(s.price).toFixed(2)}/mo</strong></td>
+              <td>${SaaSify.escapeHtml(s.renewalDate)}</td>
+              <td><span class="badge ${badgeFor(s.status)}">${SaaSify.escapeHtml(s.status)}</span></td>
+              <td style="display:flex; gap:0.4rem;">
+                <button class="btn btn-sm btn-secondary" onclick="openSubModal('${s.id}')">Edit</button>
+                <button class="btn btn-sm btn-danger-outline" onclick="deleteSub('${s.id}')">Delete</button>
+              </td>
+            </tr>
+          `).join('')}</tbody>
+        </table></div>`;
+      }
+    }
+
+    window.openSubModal = function (id = null) {
+      const existing = id ? items.find((i) => i.id === id) : null;
+      document.getElementById('modal-title').textContent = existing ? 'Edit Subscription' : 'Add Subscription';
+      document.getElementById('sub-id').value = existing ? existing.id : '';
+      document.getElementById('sub-name').value = existing ? existing.name : '';
+      document.getElementById('sub-price').value = existing ? existing.price : '';
+      document.getElementById('sub-renewal').value = existing ? existing.renewalDate : new Date().toISOString().slice(0, 10);
+      document.getElementById('sub-category').value = existing ? existing.category : 'Entertainment';
+      document.getElementById('sub-status').value = existing ? existing.status : 'active';
+      document.getElementById('sub-desc').value = existing ? (existing.description || '') : '';
+      document.getElementById('sub-modal').classList.remove('hidden');
+    };
+    window.closeSubModal = () => document.getElementById('sub-modal').classList.add('hidden');
+
+    window.deleteSub = function (id) {
+      if (!confirm('Delete this subscription?')) return;
+      items = items.filter((i) => i.id !== id);
+      SaaSify.saveSubscriptions(items);
+      SaaSify.toast('Subscription deleted', 'success');
+      render();
+    };
+
+    document.getElementById('btn-add-sub').addEventListener('click', () => openSubModal(null));
+    document.getElementById('sub-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const id = document.getElementById('sub-id').value;
+      const entry = {
+        id: id || Math.random().toString(36).slice(2),
+        name: document.getElementById('sub-name').value.trim(),
+        price: Number(document.getElementById('sub-price').value),
+        renewalDate: document.getElementById('sub-renewal').value,
+        category: document.getElementById('sub-category').value,
+        status: document.getElementById('sub-status').value,
+        description: document.getElementById('sub-desc').value.trim()
+      };
+      if (id) items = items.map((i) => (i.id === id ? entry : i));
+      else items = [entry, ...items];
+      SaaSify.saveSubscriptions(items);
+      closeSubModal();
+      SaaSify.toast(id ? 'Subscription updated' : 'Subscription added', 'success');
+      render();
+    });
+
+    document.getElementById('q').addEventListener('input', render);
+    document.getElementById('status-filter').addEventListener('change', render);
+    document.getElementById('category-filter').addEventListener('change', render);
+    document.getElementById('btn-grid').addEventListener('click', () => {
+      viewMode = 'grid';
+      document.getElementById('btn-grid').className = 'btn btn-sm btn-primary';
+      document.getElementById('btn-list').className = 'btn btn-sm btn-secondary';
+      render();
+    });
+    document.getElementById('btn-list').addEventListener('click', () => {
+      viewMode = 'list';
+      document.getElementById('btn-list').className = 'btn btn-sm btn-primary';
+      document.getElementById('btn-grid').className = 'btn btn-sm btn-secondary';
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

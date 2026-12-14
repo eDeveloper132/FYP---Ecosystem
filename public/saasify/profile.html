@@ -1,0 +1,166 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Profile Settings — SaaSify</title>
+  <link rel="stylesheet" href="css/saasify.css" />
+  <script src="js/saasify-core.js"></script>
+</head>
+<body>
+  <div class="dash-shell">
+    <aside class="dash-sidebar" id="dash-sidebar"></aside>
+    <div class="dash-main">
+      <header class="dash-topbar" id="dash-topbar"></header>
+      <main class="dash-content" style="max-width:860px;">
+        <div class="page-head">
+          <div>
+            <h1>Profile Settings</h1>
+            <p>Manage your account settings and credentials</p>
+          </div>
+        </div>
+
+        <div id="profile-alert" class="alert hidden"></div>
+
+        <!-- Personal Info -->
+        <section class="card" style="margin-bottom:1.5rem;">
+          <h2 style="font-size:1.2rem; margin-bottom:1rem;">Personal Information</h2>
+          <form id="profile-form">
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="p-name">Full Name</label>
+                <input type="text" id="p-name" class="form-input" placeholder="Your name" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="p-email">Email Address</label>
+                <input type="email" id="p-email" class="form-input" placeholder="you@example.com" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Role</label>
+                <input type="text" id="p-role" class="form-input" disabled />
+              </div>
+              <div class="form-group">
+                <label class="form-label">Member Since</label>
+                <input type="text" id="p-created" class="form-input" disabled />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:0.5rem;">
+              <button type="submit" class="btn btn-primary">Save Changes</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Change Password -->
+        <section class="card" style="margin-bottom:1.5rem;">
+          <h2 style="font-size:1.2rem; margin-bottom:1rem;">Security — Change Password</h2>
+          <form id="password-form">
+            <div class="form-group">
+              <label class="form-label" for="cur-pw">Current Password</label>
+              <input type="password" id="cur-pw" class="form-input" required />
+            </div>
+            <div class="grid-2">
+              <div class="form-group">
+                <label class="form-label" for="new-pw">New Password (min 6 chars)</label>
+                <input type="password" id="new-pw" class="form-input" minlength="6" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="cfm-pw">Confirm New Password</label>
+                <input type="password" id="cfm-pw" class="form-input" minlength="6" required />
+              </div>
+            </div>
+            <div style="display:flex; justify-content:flex-end; margin-top:0.5rem;">
+              <button type="submit" class="btn btn-primary">Change Password</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Danger Zone -->
+        <section class="card" style="border-color:rgba(239,68,68,0.4);">
+          <h2 style="font-size:1.2rem; color:var(--danger); margin-bottom:0.5rem;">Danger Zone</h2>
+          <p style="font-size:0.88rem; color:var(--fg-muted); margin-bottom:1rem;">
+            Permanently delete your SaaSify account and all associated data.
+          </p>
+          <form id="delete-form" style="display:flex; gap:0.75rem; flex-wrap:wrap; align-items:center;">
+            <input type="password" id="del-pw" class="form-input" style="max-width:280px;" placeholder="Enter password to confirm" required />
+            <button type="submit" class="btn btn-danger">Delete Account</button>
+          </form>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    SaaSify.renderDashboardShell('profile');
+
+    function showAlert(msg, type) {
+      const el = document.getElementById('profile-alert');
+      el.className = `alert alert-${type}`;
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    async function hydrateProfile() {
+      const user = await SaaSify.loadCurrentUser();
+      if (!user) {
+        showAlert('Sign in on the Login page to load and update your live SaaSify profile.', 'error');
+        return;
+      }
+      document.getElementById('p-name').value = user.name || '';
+      document.getElementById('p-email').value = user.email || '';
+      document.getElementById('p-role').value = user.role || 'user';
+      document.getElementById('p-created').value = user.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A';
+    }
+
+    document.getElementById('profile-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const csrf = await SaaSify.fetchCsrfToken();
+        const res = await SaaSify.put('/api/profile/me', {
+          name: document.getElementById('p-name').value.trim(),
+          email: document.getElementById('p-email').value.trim()
+        }, csrf);
+        if (res && res.user) SaaSify.setCachedUser(res.user);
+        showAlert('Profile updated successfully!', 'success');
+      } catch (err) {
+        showAlert(err.message || 'Failed to update profile', 'error');
+      }
+    });
+
+    document.getElementById('password-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const np = document.getElementById('new-pw').value;
+      const cp = document.getElementById('cfm-pw').value;
+      if (np !== cp) {
+        showAlert('New passwords do not match', 'error');
+        return;
+      }
+      try {
+        const csrf = await SaaSify.fetchCsrfToken();
+        await SaaSify.put('/api/profile/me/password', {
+          currentPassword: document.getElementById('cur-pw').value,
+          newPassword: np
+        }, csrf);
+        document.getElementById('password-form').reset();
+        showAlert('Password changed successfully!', 'success');
+      } catch (err) {
+        showAlert(err.message || 'Failed to change password', 'error');
+      }
+    });
+
+    document.getElementById('delete-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!confirm('Are you sure you want to permanently delete your account?')) return;
+      try {
+        const csrf = await SaaSify.fetchCsrfToken();
+        await SaaSify.del('/api/profile/me', { password: document.getElementById('del-pw').value }, csrf);
+        SaaSify.setCachedUser(null);
+        window.location.href = 'login.html';
+      } catch (err) {
+        showAlert(err.message || 'Failed to delete account', 'error');
+      }
+    });
+
+    hydrateProfile();
+  </script>
+</body>
+</html>
