@@ -12,5 +12,15 @@ export const env = {
   saasifyCookieName: process.env.COOKIE_NAME || 'saasify_token',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
   defaultLowStockThreshold: Number(process.env.LOW_STOCK_THRESHOLD || 10),
-  seedDefaultUsers: (process.env.SEED_DEFAULT_USERS || 'true').toLowerCase() !== 'false'
+  seedDefaultUsers: (process.env.SEED_DEFAULT_USERS || 'true').toLowerCase() !== 'false',
+  procurementAccessSecret:
+    process.env.ACCESS_TOKEN_SECRET ||
+    process.env.PROCUREMENT_ACCESS_SECRET ||
+    'ProcurementAccessTokenSecretKey2026',
+  procurementRefreshSecret:
+    process.env.REFRESH_TOKEN_SECRET ||
+    process.env.PROCUREMENT_REFRESH_SECRET ||
+    'ProcurementRefreshTokenSecretKey2026',
+  procurementAccessTtlSeconds: Number(process.env.PROCUREMENT_ACCESS_TTL_SECONDS || 600), // 10 minutes
+  procurementRefreshTtlSeconds: Number(process.env.PROCUREMENT_REFRESH_TTL_SECONDS || 86400) // 1 day
 } as const;

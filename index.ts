@@ -6,6 +6,7 @@ import { env } from './config/env.js';
 import { connectDatabase } from './config/db.js';
 import { seedDefaultUsers } from './config/seed.js';
 import { seedLeaveDefaults } from './config/seed-leave.js';
+import { seedProcurementDefaults } from './config/seed-procurement.js';
 import apiRoutes from './routes/index.js';
 import { securityHeaders, globalRateLimit } from './middlewares/saasify-security.middleware.js';
 import { notFoundHandler } from './middlewares/not-found.middleware.js';
@@ -46,10 +47,13 @@ async function startServer(): Promise<void> {
   if (dbConnected && env.seedDefaultUsers) {
     await seedDefaultUsers();
     await seedLeaveDefaults();
+    await seedProcurementDefaults();
   }
 
   app.listen(env.port, () => {
-    console.log(chalk.green(`Ecosystem Server (MedicPOS + SaaSify + Leave API) running at http://localhost:${env.port}`));
+    console.log(
+      chalk.green(`Ecosystem Server (MedicPOS + SaaSify + Leave + Procurement) running at http://localhost:${env.port}`)
+    );
     console.log(chalk.blue(`API Health Check: http://localhost:${env.port}/api/health`));
   });
 }

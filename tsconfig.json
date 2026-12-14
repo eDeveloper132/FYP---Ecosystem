@@ -50,6 +50,7 @@
     "middlewares/**/*.ts",
     "models/*.ts",
     "models/leave/**/*.ts",
+    "models/procurement/**/*.ts",
     "models/saasify/**/*.ts",
     "routes/**/*.ts",
     "types/**/*.ts"
