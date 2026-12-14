@@ -16,6 +16,7 @@ import leaveRoutes from './leave/index.js';
 import procurementRoutes from './procurement/index.js';
 import inventoryRoutes from './inventory/index.js';
 import { jwtCenter } from '../helpers/jwt-center.js';
+import { authenticate, authorizeRoles } from '../middlewares/auth.middleware.js';
 
 const router = Router();
 
@@ -23,14 +24,13 @@ router.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',
     services: ['MedicPOS', 'SaaSify', 'EmployeeLeaveAPI', 'ProcurementAPI', 'InventoryAPI'],
-    jwtCenter: jwtCenter.getStats(),
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString()
   });
 });
 
-// Centralized JWT Controlling Center status (metadata only, no secrets)
-router.get('/jwt/status', (_req, res) => {
+// Centralized JWT Controlling Center status (admin-only operational metadata, no secrets)
+router.get('/jwt/status', authenticate, authorizeRoles('ADMIN'), (_req, res) => {
   res.status(200).json({
     status: 'ok',
     jwtCenter: jwtCenter.getStats()

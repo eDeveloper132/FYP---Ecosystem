@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { env } from './env.js';
 import { InventoryAuthUser } from '../models/inventory/AuthUser.js';
 import { InventoryBusiness } from '../models/inventory/Business.js';
 import { InventoryCategory } from '../models/inventory/Category.js';
@@ -8,7 +9,11 @@ import { InventorySupplier } from '../models/inventory/Supplier.js';
 import { hashPassword } from '../helpers/password.helper.js';
 
 export async function seedInventoryDefaults(): Promise<void> {
-  const hashedPassword = await hashPassword('password123');
+  if (env.isProduction || !env.seedDefaultUsers || !env.seedDefaultPassword) {
+    return;
+  }
+
+  const hashedPassword = await hashPassword(env.seedDefaultPassword);
   let seededAnything = false;
 
   // 1. SUPERADMIN
@@ -119,7 +124,7 @@ export async function seedInventoryDefaults(): Promise<void> {
   if (seededAnything) {
     console.log(
       chalk.yellow(
-        'Seeded Inventory API defaults (inv_superadmin, inv_client, inv_worker; password: password123)'
+        'Seeded Inventory API defaults (inv_superadmin, inv_client, inv_worker using configured SEED_DEFAULT_PASSWORD)'
       )
     );
   }

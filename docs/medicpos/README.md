@@ -282,7 +282,7 @@ User login and JWT token generation.
 ```json
 {
   "username": "cashier",
-  "password": "password123"
+  "password": "<your-password>"
 }
 ```
 
@@ -303,7 +303,7 @@ User login and JWT token generation.
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"cashier","password":"password123"}'
+  -d '{"username":"cashier","password":"<your-password>"}'
 ```
 
 **Error Responses:**
@@ -859,7 +859,7 @@ Change user password.
 **Request Body:**
 ```json
 {
-  "newPassword": "newSecurePassword123"
+  "newPassword": "<new-strong-password>"
 }
 ```
 
@@ -1074,9 +1074,9 @@ frontend/
 | **ANALYST** | Data Analyst | Reports only |
 | **MANAGER** | Store Manager | Reports + Purchase History |
 
-### Default Users
+### Default Users (Historical Reference — Opt-In Dev Seeding Only)
 
-All default users have password: `password123`
+In the unified platform, default seeding is disabled by default (`SEED_DEFAULT_USERS=false`) and blocked in production. When opted in for local development, accounts receive the password configured via `SEED_DEFAULT_PASSWORD`.
 
 | Username | Role | Email |
 |----------|------|-------|

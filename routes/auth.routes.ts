@@ -37,11 +37,11 @@ router.post('/logout', (req, res, next) => {
   const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
   const hasSaasifyCookie = typeof req.cookies?.[env.saasifyCookieName] === 'string';
   if (!hasBearer && hasSaasifyCookie) {
-    saasifyLogout(req, res);
+    saasifyLogout(req, res, next);
     return;
   }
   if (!hasBearer && !hasSaasifyCookie) {
-    saasifyLogout(req, res);
+    saasifyLogout(req, res, next);
     return;
   }
   authenticate(req, res, (err) => {

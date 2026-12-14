@@ -171,7 +171,7 @@ php artisan db:seed
 ```
 
 This creates:
-- 1 Admin user (admin@example.com / password123)
+- 1 Admin user (`admin@example.com`, password set via `SEED_DEFAULT_PASSWORD` in local dev)
 - 3 Sample employees
 - 4 Leave types (Annual, Sick, Casual, Maternity)
 
@@ -318,8 +318,8 @@ Content-Type: application/json
 {
     "name": "John Doe",
     "email": "john@example.com",
-    "password": "password123",
-    "password_confirmation": "password123",
+    "password": "<your-strong-password>",
+    "password_confirmation": "<your-strong-password>",
     "department": "IT",
     "phone": "0771234567"
 }
@@ -332,7 +332,7 @@ Content-Type: application/json
 
 {
     "email": "john@example.com",
-    "password": "password123"
+    "password": "<your-strong-password>"
 }
 ```
 
@@ -415,16 +415,15 @@ Use Postman or similar API client.
 ✅ Advanced search with multiple filters
 ✅ Report generation
 
-### Test Users
+### Test Users (Local Dev Seeding Only — Password via `SEED_DEFAULT_PASSWORD`)
 
 **Admin:**
-- Email: admin@example.com
-- Password: password123
+- Email: `admin@example.com`
 
 **Employees:**
-- kasun@example.com / password123
-- nimal@example.com / password123
-- saman@example.com / password123
+- `kasun@example.com`
+- `nimal@example.com`
+- `saman@example.com`
 
 ---
 

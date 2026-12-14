@@ -33,8 +33,8 @@ Create new employee account.
 {
     "name": "John Doe",
     "email": "john@example.com",
-    "password": "password123",
-    "password_confirmation": "password123",
+    "password": "<your-strong-password>",
+    "password_confirmation": "<your-strong-password>",
     "department": "IT",          // Optional
     "phone": "0771234567"         // Optional
 }
@@ -85,7 +85,7 @@ Authenticate user and receive token.
 ```json
 {
     "email": "john@example.com",
-    "password": "password123"
+    "password": "<your-strong-password>"
 }
 ```
 
@@ -866,7 +866,7 @@ Project root එකේ `postman_collection.json` file එකක් create කර
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\",\n    \"password\": \"password123\",\n    \"password_confirmation\": \"password123\",\n    \"department\": \"IT\",\n    \"phone\": \"0771234567\"\n}"
+              "raw": "{\n    \"name\": \"John Doe\",\n    \"email\": \"john@example.com\",\n    \"password\": \"<your-strong-password>\",\n    \"password_confirmation\": \"<your-strong-password>\",\n    \"department\": \"IT\",\n    \"phone\": \"0771234567\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/register",
@@ -887,7 +887,7 @@ Project root එකේ `postman_collection.json` file එකක් create කර
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n    \"email\": \"admin@example.com\",\n    \"password\": \"password123\"\n}"
+              "raw": "{\n    \"email\": \"admin@example.com\",\n    \"password\": \"<your-strong-password>\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/login",

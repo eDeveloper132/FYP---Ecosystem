@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { env } from './env.js';
 import { LeaveType } from '../models/leave/LeaveType.js';
 import { LeaveUser, type LeaveUserRole } from '../models/leave/User.js';
 import { hashPassword } from '../helpers/password.helper.js';
@@ -35,6 +36,10 @@ const DEFAULT_LEAVE_USERS: Array<{
 ];
 
 export async function seedLeaveDefaults(): Promise<void> {
+  if (env.isProduction || !env.seedDefaultUsers || !env.seedDefaultPassword) {
+    return;
+  }
+
   let typesCreated = 0;
   for (const lt of DEFAULT_LEAVE_TYPES) {
     const exists = await LeaveType.findOne({ name: lt.name }).lean();
@@ -45,7 +50,7 @@ export async function seedLeaveDefaults(): Promise<void> {
   }
 
   let usersCreated = 0;
-  const hashedPassword = await hashPassword('password123');
+  const hashedPassword = await hashPassword(env.seedDefaultPassword);
   for (const u of DEFAULT_LEAVE_USERS) {
     const exists = await LeaveUser.findOne({ email: u.email }).lean();
     if (!exists) {
@@ -59,7 +64,9 @@ export async function seedLeaveDefaults(): Promise<void> {
 
   if (typesCreated > 0 || usersCreated > 0) {
     console.log(
-      chalk.yellow(`Seeded Leave API defaults (${typesCreated} leave type(s), ${usersCreated} user(s); password: password123)`)
+      chalk.yellow(
+        `Seeded Leave API defaults (${typesCreated} leave type(s), ${usersCreated} user(s) using configured SEED_DEFAULT_PASSWORD)`
+      )
     );
   }
 }

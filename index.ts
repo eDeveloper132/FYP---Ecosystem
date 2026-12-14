@@ -1,3 +1,5 @@
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
 import express from 'express';
 import cors from 'cors';
 import cookieParser from 'cookie-parser';
@@ -8,6 +10,7 @@ import { seedDefaultUsers } from './config/seed.js';
 import { seedLeaveDefaults } from './config/seed-leave.js';
 import { seedProcurementDefaults } from './config/seed-procurement.js';
 import { seedInventoryDefaults } from './config/seed-inventory.js';
+import { jwtCenter } from './helpers/jwt-center.js';
 import apiRoutes from './routes/index.js';
 import { securityHeaders, globalRateLimit } from './middlewares/saasify-security.middleware.js';
 import { notFoundHandler } from './middlewares/not-found.middleware.js';
@@ -43,13 +46,19 @@ app.use('/api', notFoundHandler);
 // Global error handler
 app.use(errorHandler);
 
-async function startServer(): Promise<void> {
+export async function startServer(): Promise<void> {
   const dbConnected = await connectDatabase();
-  if (dbConnected && env.seedDefaultUsers) {
-    await seedDefaultUsers();
-    await seedLeaveDefaults();
-    await seedProcurementDefaults();
-    await seedInventoryDefaults();
+  if (dbConnected) {
+    const hydrated = await jwtCenter.hydrateRevocations();
+    if (hydrated > 0) {
+      console.log(chalk.cyan(`Hydrated ${hydrated} active JWT revocation(s) from MongoDB`));
+    }
+    if (env.seedDefaultUsers && !env.isProduction) {
+      await seedDefaultUsers();
+      await seedLeaveDefaults();
+      await seedProcurementDefaults();
+      await seedInventoryDefaults();
+    }
   }
 
   app.listen(env.port, () => {
@@ -62,7 +71,11 @@ async function startServer(): Promise<void> {
   });
 }
 
-startServer().catch((err) => {
-  console.error(chalk.red('Failed to start server:'), err);
-  process.exit(1);
-});
+const currentFilePath = path.resolve(fileURLToPath(import.meta.url));
+const entryFilePath = process.argv[1] ? path.resolve(process.argv[1]) : '';
+if (entryFilePath === currentFilePath) {
+  startServer().catch((err) => {
+    console.error(chalk.red('Failed to start server:'), err);
+    process.exit(1);
+  });
+}

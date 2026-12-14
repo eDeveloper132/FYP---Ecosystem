@@ -1,0 +1,42 @@
+services:
+  mongodb:
+    image: mongo:7
+    container_name: ecosystem-mongodb
+    restart: unless-stopped
+    ports:
+      - "27017:27017"
+    volumes:
+      - ecosystem_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand({ ping: 1 })", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    image: node:24-alpine
+    container_name: ecosystem-app
+    working_dir: /app
+    volumes:
+      - .:/app
+    ports:
+      - "${PORT:-3000}:3000"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    environment:
+      NODE_ENV: ${NODE_ENV:-development}
+      PORT: 3000
+      MONGO_URI: mongodb://mongodb:27017/medicpos
+      SEED_DEFAULT_USERS: ${SEED_DEFAULT_USERS:-false}
+      SEED_DEFAULT_PASSWORD: ${SEED_DEFAULT_PASSWORD:-}
+      MEDICPOS_JWT_SECRET: ${MEDICPOS_JWT_SECRET:-}
+      SAASIFY_JWT_SECRET: ${SAASIFY_JWT_SECRET:-}
+      LEAVE_JWT_SECRET: ${LEAVE_JWT_SECRET:-}
+      INVENTORY_JWT_SECRET: ${INVENTORY_JWT_SECRET:-}
+      PROCUREMENT_ACCESS_SECRET: ${PROCUREMENT_ACCESS_SECRET:-}
+      PROCUREMENT_REFRESH_SECRET: ${PROCUREMENT_REFRESH_SECRET:-}
+    command: sh -c "npm ci && npm start"
+
+volumes:
+  ecosystem_mongo_data:

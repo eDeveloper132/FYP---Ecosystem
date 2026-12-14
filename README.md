@@ -14,7 +14,7 @@ A unified, full-stack **TypeScript + Express 5 + MongoDB (Mongoose)** enterprise
 
 | Module | API Base Path | Frontend URL | Auth Mechanism | Module Docs |
 |---|---|---|---|---|
-| **Ecosystem Health & JWT Center** | `/health`, `/api/health`, `/api/jwt/status` | — | Public (metadata only, no secrets) | — |
+| **Ecosystem Health & JWT Center** | `/health`, `/api/health`, `/api/jwt/status` | — | `/health` & `/api/health` public (no JWT telemetry); `/api/jwt/status` MedicPOS Admin only | — |
 | **MedicPOS** | `/api/auth/*`, `/api/pharmacist/*`, `/api/cashier/*`, `/api/admin/*` | [`/`](public/index.html) | Centralized JWT Center (`scope: 'medicpos'`) | [docs/medicpos/README.md](docs/medicpos/README.md) |
 | **SaaSify** | `/api/saasify/*` + `/api/csrf`, `/api/profile`, `/api/protected` | [`/saasify/`](public/saasify/index.html) | Centralized JWT Center (`scope: 'saasify'`) + CSRF | [docs/saasify/README.md](docs/saasify/README.md) |
 | **Employee Leave (LeaveFlow)** | `/api/leave/*` | [`/leave/`](public/leave/index.html) | Centralized JWT Center (`scope: 'leave'`) | [docs/leave/README.md](docs/leave/README.md) · [API Docs](docs/leave/API_DOCUMENTATION.md) |
@@ -86,34 +86,50 @@ Ecosystem - FYP/
    npm install
    ```
 
-2. **Configure environment variables** — create a `.env` file in the root directory (never commit `.env`; it is protected by `.gitignore`):
+2. **Configure environment variables** — copy [`.env.example`](.env.example) to `.env` in the root directory (never commit `.env`; it is protected by `.gitignore`):
 
    | Variable | Default | Description |
    |---|---|---|
    | `NODE_ENV` | `development` | Runtime environment (`development` / `production`) |
    | `PORT` | `3000` | HTTP server port |
    | `MONGO_URI` | `mongodb://127.0.0.1:27017/medicpos` | MongoDB connection URI (also supports `MONGO_URL` / `DATABASE_URI`) |
-   | `JWT_SECRET` | *(dev fallback)* | Secret for MedicPOS, SaaSify, LeaveFlow & Inventory JWTs |
+   | `MEDICPOS_JWT_SECRET` | *(required in prod; >= 32 chars)* | Dedicated signing secret for MedicPOS (`medicpos`) JWTs |
+   | `SAASIFY_JWT_SECRET` | *(required in prod; >= 32 chars)* | Dedicated signing secret for SaaSify (`saasify`) JWTs |
+   | `LEAVE_JWT_SECRET` | *(required in prod; >= 32 chars)* | Dedicated signing secret for LeaveFlow (`leave`) JWTs |
+   | `INVENTORY_JWT_SECRET` | *(required in prod; >= 32 chars)* | Dedicated signing secret for Inventory (`inventory`) JWTs |
+   | `PROCUREMENT_ACCESS_SECRET` | *(required in prod; >= 32 chars)* | Dedicated signing secret for Procurement access JWTs (`ACCESS_TOKEN_SECRET` alias) |
+   | `PROCUREMENT_REFRESH_SECRET` | *(required in prod; >= 32 chars)* | Dedicated signing secret for Procurement refresh JWTs (`REFRESH_TOKEN_SECRET` alias) |
+   | `JWT_SECRET` | *(dev-only optional)* | Optional local-development base secret (HMAC-derived into distinct per-scope keys; ignored in production) |
    | `JWT_EXPIRES_IN_SECONDS` | `86400` | Default JWT TTL (24h) |
    | `SAASIFY_JWT_EXPIRES_IN_SECONDS` | `604800` | SaaSify cookie JWT TTL (7 days) |
    | `COOKIE_NAME` | `saasify_token` | SaaSify auth cookie name |
-   | `ACCESS_TOKEN_SECRET` | *(dev fallback)* | Procurement access token secret (`PROCUREMENT_ACCESS_SECRET` alias) |
-   | `REFRESH_TOKEN_SECRET` | *(dev fallback)* | Procurement refresh token secret (`PROCUREMENT_REFRESH_SECRET` alias) |
    | `PROCUREMENT_ACCESS_TTL_SECONDS` | `600` | Procurement access token TTL (10 minutes) |
    | `PROCUREMENT_REFRESH_TTL_SECONDS` | `86400` | Procurement refresh token TTL (1 day) |
    | `CORS_ORIGIN` | `http://localhost:3000` | Allowed frontend origin |
    | `LOW_STOCK_THRESHOLD` | `10` | MedicPOS low-stock alert threshold |
-   | `SEED_DEFAULT_USERS` | `true` | Auto-seed demo accounts & initial data on MongoDB connect (`false` to disable) |
+   | `SEED_DEFAULT_USERS` | `false` | Opt-in local dev seeding (`true` forbidden when `NODE_ENV=production`) |
+   | `SEED_DEFAULT_PASSWORD` | *(required if seeding enabled; >= 12 chars)* | Password applied to locally seeded demo accounts (never logged) |
    | `LEAVE_MAIL_LOG` | `true` | Log LeaveFlow email notifications (`false` to silence) |
    | `COMPANY_NAME` | `Your Company Name` | Company name displayed in LeaveFlow email templates |
 
-3. **Build & start the unified server**:
+3. **Type-check, test, build & start the unified server**:
    ```bash
+   npm run typecheck
+   npm test
+   npm run build
    npm start
    ```
-   For type-checking without emitting files:
+   For local development with Docker MongoDB:
    ```bash
-   npx tsc --noEmit
+   docker compose up -d mongodb
+   ```
+   For database migrations, checksummed EJSON backups, and rollback procedures, see [`docs/MIGRATION_AND_ROLLBACK.md`](docs/MIGRATION_AND_ROLLBACK.md):
+   ```bash
+   npm run migrate:status
+   npm run migrate:up
+   npm run migrate:rollback
+   npm run db:backup -- backups/pre-release
+   npm run db:restore -- backups/pre-release --drop
    ```
 
 4. **Verify server health**:
@@ -123,9 +139,9 @@ Ecosystem - FYP/
 
 ---
 
-## Seeded Demo Accounts
+## Seeded Demo Accounts (Local Development Opt-In Only)
 
-When `SEED_DEFAULT_USERS=true` (default), idempotent seeders populate demo accounts on startup (all seeded accounts use password **`password123`**):
+Demo account seeding is **disabled by default** (`SEED_DEFAULT_USERS=false`) and **strictly blocked in production** (`NODE_ENV=production`). To seed local development accounts on MongoDB connect, set both `SEED_DEFAULT_USERS=true` and a strong `SEED_DEFAULT_PASSWORD` (>= 12 characters) in `.env`:
 
 ### MedicPOS (`POST /api/auth/login` · UI: `/login.html`)
 | Username | Email | Role |
@@ -229,12 +245,12 @@ Original project documentation, architecture diagrams, screenshots, and licenses
 
 ## Project History Records (`PHR/`)
 
-Every integration, migration, audit, and verification milestone is logged chronologically in [`PHR/`](PHR/) (`001` through `016`).
+Every integration, migration, audit, and verification milestone is logged chronologically in [`PHR/`](PHR/) (`001` through `021`) and indexed in [`PHR/README.md`](PHR/README.md).
 
 ---
 
 ## Security & Secret Hygiene
 
-- All sensitive files (`.env*`, certificates, keys, credential JSONs, service accounts, database dumps) are excluded via the root [`.gitignore`](.gitignore).
-- Every JWT across all 5 modules is governed by a single **Centralized JWT Controlling Center** ([`helpers/jwt-center.ts`](helpers/jwt-center.ts)) with strict issuer (`ecosystem-jwt-center`), per-module scopes (`medicpos`, `saasify`, `leave`, `procurement-access`, `procurement-refresh`, `inventory`), unique `jti` IDs, centralized revocation on logout, unified cookie controls, and safe runtime telemetry at `GET /api/jwt/status`.
-- Change all default JWT secrets and demo passwords before deploying to production.
+- All sensitive files (`.env*`, certificates, keys, credential JSONs, service accounts, database dumps) are excluded via the root [`.gitignore`](.gitignore), while `package-lock.json` and `.env.example` remain tracked for reproducible builds.
+- Every JWT across all 5 modules is governed by a single **Centralized JWT Controlling Center** ([`helpers/jwt-center.ts`](helpers/jwt-center.ts)) with strict issuer (`ecosystem-jwt-center`), six distinct per-scope signing keys (`medicpos`, `saasify`, `leave`, `procurement-access`, `procurement-refresh`, `inventory`), fail-fast production secret validation, unique `jti` IDs, durable MongoDB-backed revocation (`revoked_tokens` TTL collection + local cache), unified cookie controls, and admin-only runtime telemetry at `GET /api/jwt/status`.
+- Demo account seeding is opt-in (`SEED_DEFAULT_USERS=true` + `SEED_DEFAULT_PASSWORD`), never uses hard-coded default passwords, and fails fast if enabled in production.

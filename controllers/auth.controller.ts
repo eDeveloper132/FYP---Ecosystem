@@ -72,7 +72,7 @@ export const logout = asyncHandler(async (req: AuthRequest, res: Response) => {
   }
 
   const token = jwtCenter.extractFromRequest(req, { bearer: true, cookieName: 'auth_token' });
-  jwtCenter.revoke(token);
+  await jwtCenter.revoke(token);
   jwtCenter.clearCookie(res, 'medicpos');
   res.status(200).json({ message: 'Logged out successfully' });
 });

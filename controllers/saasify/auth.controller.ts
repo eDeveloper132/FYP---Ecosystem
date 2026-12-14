@@ -65,14 +65,14 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 
-export const logout = (req: Request, res: Response): void => {
+export const logout = asyncHandler(async (req: Request, res: Response) => {
   const token = jwtCenter.extractFromRequest(req, { cookieName: env.saasifyCookieName, bearer: true });
-  jwtCenter.revoke(token);
+  await jwtCenter.revoke(token);
   jwtCenter.clearCookie(res, 'saasify');
   res.status(204).send();
-};
+});
 
-export const me = (req: Request, res: Response): void => {
+export const me = asyncHandler(async (req: Request, res: Response) => {
   const token = jwtCenter.extractFromRequest(req, { cookieName: env.saasifyCookieName, bearer: true });
 
   if (!token) {
@@ -80,14 +80,14 @@ export const me = (req: Request, res: Response): void => {
     return;
   }
 
-  const decoded = jwtCenter.verify('saasify', token);
+  const decoded = await jwtCenter.verifyAsync('saasify', token);
   if (!decoded) {
     res.status(200).json({ user: null });
     return;
   }
 
   res.status(200).json({ user: { id: decoded.sub, role: decoded.role } });
-};
+});
 
 export const oauthNotImplemented = (_req: Request, res: Response): void => {
   res.status(501).json({ message: 'OAuth not implemented yet' });

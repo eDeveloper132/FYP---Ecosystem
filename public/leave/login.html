@@ -81,11 +81,11 @@
 
     document.getElementById('fill-admin').addEventListener('click', () => {
       document.getElementById('email').value = 'admin@example.com';
-      document.getElementById('password').value = 'password123';
+      document.getElementById('password').focus();
     });
     document.getElementById('fill-emp').addEventListener('click', () => {
       document.getElementById('email').value = 'kasun@example.com';
-      document.getElementById('password').value = 'password123';
+      document.getElementById('password').focus();
     });
 
     document.getElementById('login-form').addEventListener('submit', async (e) => {

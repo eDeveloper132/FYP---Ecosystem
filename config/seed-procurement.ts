@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { env } from './env.js';
 import { ProcurementUser, type IProcurementRoles } from '../models/procurement/User.js';
 import { ProcurementItem } from '../models/procurement/Item.js';
 import { hashPassword } from '../helpers/password.helper.js';
@@ -38,8 +39,12 @@ const DEFAULT_PROCUREMENT_ITEMS = [
 ];
 
 export async function seedProcurementDefaults(): Promise<void> {
+  if (env.isProduction || !env.seedDefaultUsers || !env.seedDefaultPassword) {
+    return;
+  }
+
   let usersCreated = 0;
-  const hashedPassword = await hashPassword('password123');
+  const hashedPassword = await hashPassword(env.seedDefaultPassword);
 
   for (const u of DEFAULT_PROCUREMENT_USERS) {
     const exists = await ProcurementUser.findOne({ username: u.username }).lean();
@@ -64,7 +69,7 @@ export async function seedProcurementDefaults(): Promise<void> {
   if (usersCreated > 0 || itemsCreated > 0) {
     console.log(
       chalk.yellow(
-        `Seeded Procurement defaults (${usersCreated} user(s), ${itemsCreated} item(s); password: password123)`
+        `Seeded Procurement defaults (${usersCreated} user(s), ${itemsCreated} item(s) using configured SEED_DEFAULT_PASSWORD)`
       )
     );
   }

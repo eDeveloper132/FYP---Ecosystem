@@ -1,6 +1,8 @@
-import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Request, Response } from 'express';
+import mongoose from 'mongoose';
 import { env } from '../config/env.js';
+import { RevokedTokenModel } from '../models/revoked-token.model.js';
 import type { UserRole as MedicposRole } from '../types/medicpos.types.js';
 import type { SaasifyUserRole } from '../models/saasify/User.js';
 import type { LeaveUserRole } from '../models/leave/User.js';
@@ -61,37 +63,84 @@ interface JwtProfileConfig {
   cookieName?: string;
 }
 
+export interface JwtRevocationStore {
+  readonly name: string;
+  revoke(tokenKey: string, expUnix: number, scope?: string): Promise<void>;
+  isRevoked(tokenKey: string): Promise<boolean>;
+  loadActive(nowUnix: number): Promise<Array<{ tokenKey: string; expUnix: number }>>;
+}
+
 const JWT_PROFILES: Record<JwtScope, JwtProfileConfig> = {
   medicpos: {
-    secret: env.jwtSecret,
+    secret: env.jwtSecrets.medicpos,
     ttlSeconds: env.jwtExpiresInSeconds,
     cookieName: 'auth_token'
   },
   saasify: {
-    secret: env.jwtSecret,
+    secret: env.jwtSecrets.saasify,
     ttlSeconds: env.saasifyJwtExpiresInSeconds,
     cookieName: env.saasifyCookieName
   },
   leave: {
-    secret: env.jwtSecret,
+    secret: env.jwtSecrets.leave,
     ttlSeconds: env.jwtExpiresInSeconds
   },
   'procurement-access': {
-    secret: env.procurementAccessSecret,
+    secret: env.jwtSecrets['procurement-access'],
     ttlSeconds: env.procurementAccessTtlSeconds
   },
   'procurement-refresh': {
-    secret: env.procurementRefreshSecret,
+    secret: env.jwtSecrets['procurement-refresh'],
     ttlSeconds: env.procurementRefreshTtlSeconds,
     cookieName: 'jwt'
   },
   inventory: {
-    secret: env.jwtSecret,
+    secret: env.jwtSecrets.inventory,
     ttlSeconds: env.jwtExpiresInSeconds
   }
 };
 
-// Centralized revocation registry: key (jti or raw token) -> expiration unix timestamp
+const mongoRevocationStore: JwtRevocationStore = {
+  name: 'mongodb+memory',
+  async revoke(tokenKey: string, expUnix: number, scope?: string): Promise<void> {
+    if (mongoose.connection.readyState !== 1) return;
+    await RevokedTokenModel.updateOne(
+      { tokenKey },
+      {
+        $set: {
+          tokenKey,
+          ...(scope ? { scope } : {}),
+          expiresAt: new Date(expUnix * 1000),
+          revokedAt: new Date()
+        }
+      },
+      { upsert: true }
+    );
+  },
+  async isRevoked(tokenKey: string): Promise<boolean> {
+    if (mongoose.connection.readyState !== 1) return false;
+    const found = await RevokedTokenModel.exists({
+      tokenKey,
+      expiresAt: { $gt: new Date() }
+    });
+    return Boolean(found);
+  },
+  async loadActive(nowUnix: number): Promise<Array<{ tokenKey: string; expUnix: number }>> {
+    if (mongoose.connection.readyState !== 1) return [];
+    const rows = await RevokedTokenModel.find(
+      { expiresAt: { $gt: new Date(nowUnix * 1000) } },
+      { tokenKey: 1, expiresAt: 1, _id: 0 }
+    ).lean();
+    return rows.map((row) => ({
+      tokenKey: row.tokenKey,
+      expUnix: Math.floor(new Date(row.expiresAt).getTime() / 1000)
+    }));
+  }
+};
+
+let activeRevocationStore: JwtRevocationStore | null = mongoRevocationStore;
+
+// Local fast-path revocation cache: key (jti or hashed raw token) -> expiration unix timestamp
 const revokedRegistry = new Map<string, number>();
 
 function pruneRevokedRegistry(): void {
@@ -101,6 +150,10 @@ function pruneRevokedRegistry(): void {
       revokedRegistry.delete(key);
     }
   }
+}
+
+function hashRawToken(token: string): string {
+  return `sha256:${createHash('sha256').update(token).digest('hex')}`;
 }
 
 function base64UrlEncode(input: Buffer | string): string {
@@ -127,6 +180,21 @@ function decodeUnverifiedPayload(token: string): Record<string, unknown> | null 
   }
 }
 
+function resolveRevocationKey(token: string, decoded: Record<string, unknown> | null): string {
+  if (typeof decoded?.jti === 'string' && decoded.jti.trim()) {
+    return decoded.jti;
+  }
+  return hashRawToken(token);
+}
+
+function getActiveStoreName(): string {
+  if (!activeRevocationStore) return 'memory-only';
+  if (activeRevocationStore === mongoRevocationStore) {
+    return mongoose.connection.readyState === 1 ? 'mongodb+memory' : 'memory-only (mongodb disconnected)';
+  }
+  return activeRevocationStore.name;
+}
+
 export interface ExtractTokenOptions {
   bearer?: boolean;
   tokenScheme?: boolean;
@@ -135,9 +203,34 @@ export interface ExtractTokenOptions {
 
 /**
  * Centralized JWT Controlling Center for the entire FYP Ecosystem.
- * Handles signing, verification, strict scope isolation, revocation, cookie helpers, and token extraction.
+ * Handles signing, verification, strict scope & key isolation, durable revocation,
+ * cookie helpers, and token extraction.
  */
 export const jwtCenter = {
+  setRevocationStore(store: JwtRevocationStore | null): void {
+    activeRevocationStore = store;
+  },
+
+  resetRevocationStore(): void {
+    activeRevocationStore = mongoRevocationStore;
+  },
+
+  clearLocalRevocations(): void {
+    revokedRegistry.clear();
+  },
+
+  async hydrateRevocations(): Promise<number> {
+    if (!activeRevocationStore) return 0;
+    const now = Math.floor(Date.now() / 1000);
+    const active = await activeRevocationStore.loadActive(now);
+    for (const entry of active) {
+      if (entry.expUnix > now) {
+        revokedRegistry.set(entry.tokenKey, entry.expUnix);
+      }
+    }
+    return active.length;
+  },
+
   sign<S extends JwtScope>(scope: S, claims: JwtClaimsByScope[S]): string {
     const profile = JWT_PROFILES[scope];
     const now = Math.floor(Date.now() / 1000);
@@ -163,7 +256,9 @@ export const jwtCenter = {
 
   verify<S extends JwtScope>(scope: S, token: string): VerifiedJwtPayload<S> | null {
     if (!token || typeof token !== 'string') return null;
-    if (revokedRegistry.has(token)) return null;
+
+    const rawKey = hashRawToken(token);
+    if (revokedRegistry.has(rawKey)) return null;
 
     const profile = JWT_PROFILES[scope];
     const parts = token.split('.');
@@ -206,7 +301,26 @@ export const jwtCenter = {
     }
   },
 
-  revoke(token: string | undefined | null): void {
+  async verifyAsync<S extends JwtScope>(
+    scope: S,
+    token: string
+  ): Promise<VerifiedJwtPayload<S> | null> {
+    const payload = this.verify(scope, token);
+    if (!payload) return null;
+
+    if (activeRevocationStore) {
+      const key = payload.jti || hashRawToken(token);
+      const revokedInStore = await activeRevocationStore.isRevoked(key);
+      if (revokedInStore) {
+        revokedRegistry.set(key, payload.exp);
+        return null;
+      }
+    }
+
+    return payload;
+  },
+
+  async revoke(token: string | undefined | null): Promise<void> {
     if (!token) return;
     if (revokedRegistry.size > 10000) {
       pruneRevokedRegistry();
@@ -215,18 +329,41 @@ export const jwtCenter = {
     const decoded = decodeUnverifiedPayload(token);
     const fallbackExp = Math.floor(Date.now() / 1000) + env.jwtExpiresInSeconds;
     const exp = typeof decoded?.exp === 'number' ? decoded.exp : fallbackExp;
-    const key = typeof decoded?.jti === 'string' ? decoded.jti : token;
+    const key = resolveRevocationKey(token, decoded);
+    const scope = typeof decoded?.scope === 'string' ? decoded.scope : undefined;
+
     revokedRegistry.set(key, exp);
+
+    if (activeRevocationStore) {
+      await activeRevocationStore.revoke(key, exp, scope);
+    }
   },
 
   isRevoked(token: string): boolean {
     if (!token) return false;
-    if (revokedRegistry.has(token)) return true;
+    const rawKey = hashRawToken(token);
+    if (revokedRegistry.has(rawKey)) return true;
     const decoded = decodeUnverifiedPayload(token);
     if (typeof decoded?.jti === 'string' && revokedRegistry.has(decoded.jti)) {
       return true;
     }
     return false;
+  },
+
+  async isRevokedAsync(token: string): Promise<boolean> {
+    if (!token) return false;
+    if (this.isRevoked(token)) return true;
+    if (!activeRevocationStore) return false;
+
+    const decoded = decodeUnverifiedPayload(token);
+    const key = resolveRevocationKey(token, decoded);
+    const revokedInStore = await activeRevocationStore.isRevoked(key);
+    if (revokedInStore) {
+      const fallbackExp = Math.floor(Date.now() / 1000) + env.jwtExpiresInSeconds;
+      const exp = typeof decoded?.exp === 'number' ? decoded.exp : fallbackExp;
+      revokedRegistry.set(key, exp);
+    }
+    return revokedInStore;
   },
 
   extractFromRequest(req: Request, options: ExtractTokenOptions = { bearer: true }): string | null {
@@ -256,7 +393,7 @@ export const jwtCenter = {
     const profile = JWT_PROFILES[scope];
     if (!profile.cookieName) return;
 
-    const isProd = env.nodeEnv === 'production';
+    const isProd = env.isProduction;
     const sameSite: 'none' | 'lax' =
       scope === 'procurement-refresh' && isProd ? 'none' : 'lax';
 
@@ -273,7 +410,7 @@ export const jwtCenter = {
     const profile = JWT_PROFILES[scope];
     if (!profile.cookieName) return;
 
-    const isProd = env.nodeEnv === 'production';
+    const isProd = env.isProduction;
     const sameSite: 'none' | 'lax' =
       scope === 'procurement-refresh' && isProd ? 'none' : 'lax';
 
@@ -288,11 +425,15 @@ export const jwtCenter = {
   getStats(): {
     issuer: string;
     revokedCount: number;
+    revocationStore: string;
+    distinctSigningKeys: boolean;
     scopes: Record<JwtScope, { ttlSeconds: number; cookieName: string | null }>;
   } {
     pruneRevokedRegistry();
     const scopes = {} as Record<JwtScope, { ttlSeconds: number; cookieName: string | null }>;
+    const uniqueSecrets = new Set<string>();
     for (const key of Object.keys(JWT_PROFILES) as JwtScope[]) {
+      uniqueSecrets.add(JWT_PROFILES[key].secret);
       scopes[key] = {
         ttlSeconds: JWT_PROFILES[key].ttlSeconds,
         cookieName: JWT_PROFILES[key].cookieName ?? null
@@ -301,6 +442,8 @@ export const jwtCenter = {
     return {
       issuer: JWT_ISSUER,
       revokedCount: revokedRegistry.size,
+      revocationStore: getActiveStoreName(),
+      distinctSigningKeys: uniqueSecrets.size === Object.keys(JWT_PROFILES).length,
       scopes
     };
   }

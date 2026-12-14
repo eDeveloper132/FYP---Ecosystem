@@ -2,8 +2,8 @@
   // Visit https://aka.ms/tsconfig to read more about this file
   "compilerOptions": {
     // File Layout
-    // "rootDir": "./src",
-    // "outDir": "./dist",
+    "rootDir": ".",
+    "outDir": "./dist",
 
     // Environment Settings
     // See also https://aka.ms/tsconfig/module
@@ -54,9 +54,12 @@
     "models/procurement/**/*.ts",
     "models/saasify/**/*.ts",
     "routes/**/*.ts",
+    "scripts/**/*.ts",
+    "migrations/**/*.ts",
     "types/**/*.ts"
   ],
   "exclude": [
-    "node_modules"
+    "node_modules",
+    "dist"
   ]
 }

@@ -1,4 +1,6 @@
-# PHR 003 — Create MedicPOS Frontend Pages in Base `public/` Folder
+# PHR 003b — Create MedicPOS Frontend Pages in Base `public/` Folder
+
+> **ID Note:** Disambiguated from `003-consolidate-project-schemas.md` per PHR 018 audit recommendation (originally numbered `003`).
 
 - **Date & Time:** 2026-12-14 12:30 (+05:00)
 - **Request:** Create MedicPOS frontend pages in the `public` folder of the base project as HTML files.

@@ -1,6 +1,49 @@
-# Dependencies & lockfiles
+# Dependencies & build outputs (keep package-lock.json tracked for reproducible installs)
 node_modules
-package-lock.json
+dist/
+backups/
+
+# TypeScript build outputs emitted alongside source files
+/index.js
+/index.js.map
+/index.d.ts
+/index.d.ts.map
+/config/*.js
+/config/*.js.map
+/config/*.d.ts
+/config/*.d.ts.map
+/controllers/**/*.js
+/controllers/**/*.js.map
+/controllers/**/*.d.ts
+/controllers/**/*.d.ts.map
+/helpers/*.js
+/helpers/*.js.map
+/helpers/*.d.ts
+/helpers/*.d.ts.map
+/middlewares/*.js
+/middlewares/*.js.map
+/middlewares/*.d.ts
+/middlewares/*.d.ts.map
+/models/*.js
+/models/*.js.map
+/models/*.d.ts
+/models/*.d.ts.map
+/models/**/*.js
+/models/**/*.js.map
+/models/**/*.d.ts
+/models/**/*.d.ts.map
+/routes/*.js
+/routes/*.js.map
+/routes/*.d.ts
+/routes/*.d.ts.map
+/routes/**/*.js
+/routes/**/*.js.map
+/routes/**/*.d.ts
+/routes/**/*.d.ts.map
+/types/*.js
+/types/*.js.map
+/types/*.d.ts
+/types/*.d.ts.map
 
 # ==============================================================================
 # Environment & Dotenv Secrets (Root, Node/Express, Next.js, Laravel, Django, Docker)

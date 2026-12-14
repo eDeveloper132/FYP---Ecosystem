@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { env } from './env.js';
 import { UserModel } from '../models/user.model.js';
 import { hashPassword } from '../helpers/password.helper.js';
 import type { UserRole } from '../types/medicpos.types.js';
@@ -21,7 +22,11 @@ const DEFAULT_USERS: SeedUser[] = [
 ];
 
 export async function seedDefaultUsers(): Promise<void> {
-  const hashedPassword = await hashPassword('password123');
+  if (env.isProduction || !env.seedDefaultUsers || !env.seedDefaultPassword) {
+    return;
+  }
+
+  const hashedPassword = await hashPassword(env.seedDefaultPassword);
   let createdCount = 0;
 
   for (const seed of DEFAULT_USERS) {
@@ -40,6 +45,6 @@ export async function seedDefaultUsers(): Promise<void> {
   }
 
   if (createdCount > 0) {
-    console.log(chalk.yellow(`Seeded ${createdCount} default MedicPOS user(s) (default password: password123)`));
+    console.log(chalk.yellow(`Seeded ${createdCount} default MedicPOS user(s) using configured SEED_DEFAULT_PASSWORD`));
   }
 }

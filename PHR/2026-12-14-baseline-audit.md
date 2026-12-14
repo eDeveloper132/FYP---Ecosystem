@@ -1,5 +1,7 @@
 # Prompt History Record - Baseline Audit
 
+> **Historical Snapshot:** This report predates the consolidation of the five separate applications into the unified root codebase and does not reflect the current architecture or verification status. For current audit findings and remediation/verification status, see [`018-comprehensive-phr-audit-report.md`](018-comprehensive-phr-audit-report.md) and [`019-remediate-audit-findings-and-verification.md`](019-remediate-audit-findings-and-verification.md).
+
 - Date: 2026-12-14
 - Scope: Entire `Ecosystem - FYP` workspace
 - Mode: Audit only

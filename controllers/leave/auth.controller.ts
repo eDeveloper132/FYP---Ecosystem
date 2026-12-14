@@ -108,12 +108,12 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 
-export const logout = (req: LeaveAuthRequest, res: Response): void => {
+export const logout = asyncHandler(async (req: LeaveAuthRequest, res: Response) => {
   if (req.leaveToken) {
-    jwtCenter.revoke(req.leaveToken);
+    await jwtCenter.revoke(req.leaveToken);
   }
   res.status(200).json({ success: true, message: 'Logout successful' });
-};
+});
 
 export const me = (req: LeaveAuthRequest, res: Response): void => {
   const user = req.leaveUser;

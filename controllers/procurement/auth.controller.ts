@@ -112,7 +112,7 @@ export const handleRefreshToken = asyncHandler(async (req: Request, res: Respons
     return;
   }
 
-  const decoded = jwtCenter.verify('procurement-refresh', refreshToken);
+  const decoded = await jwtCenter.verifyAsync('procurement-refresh', refreshToken);
   if (!decoded || foundUser.username !== decoded.username) {
     res.status(403).json({ message: 'Forbidden. Invalid or expired refresh token.' });
     return;
@@ -135,14 +135,14 @@ export const handleRefreshToken = asyncHandler(async (req: Request, res: Respons
 export const handleLogout = asyncHandler(async (req: Request, res: Response) => {
   const refreshToken = jwtCenter.extractFromRequest(req, { bearer: false, cookieName: 'jwt' });
   const bearerToken = jwtCenter.extractFromRequest(req, { bearer: true });
-  jwtCenter.revoke(bearerToken);
+  await jwtCenter.revoke(bearerToken);
 
   if (!refreshToken) {
     res.sendStatus(204);
     return;
   }
 
-  jwtCenter.revoke(refreshToken);
+  await jwtCenter.revoke(refreshToken);
   const foundUser = await ProcurementUser.findOne({ refreshToken });
   if (foundUser) {
     foundUser.refreshToken = '';

@@ -16,7 +16,7 @@ export const requireLeaveAuth: RequestHandler = async (
       return;
     }
 
-    const payload = jwtCenter.verify('leave', token);
+    const payload = await jwtCenter.verifyAsync('leave', token);
     if (!payload) {
       res.status(401).json({ success: false, message: 'Unauthenticated' });
       return;

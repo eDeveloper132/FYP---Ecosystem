@@ -13,7 +13,7 @@ export async function authenticate(req: AuthRequest, _res: Response, next: NextF
       return;
     }
 
-    const payload = jwtCenter.verify('medicpos', token);
+    const payload = await jwtCenter.verifyAsync('medicpos', token);
     if (!payload) {
       next(new AppError(401, 'Invalid or expired authentication token'));
       return;

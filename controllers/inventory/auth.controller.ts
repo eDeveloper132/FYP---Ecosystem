@@ -194,12 +194,12 @@ export const profile = (req: InventoryAuthRequest, res: Response): void => {
   });
 };
 
-export const logout = (req: InventoryAuthRequest, res: Response): void => {
+export const logout = asyncHandler(async (req: InventoryAuthRequest, res: Response) => {
   if (req.inventoryToken) {
-    jwtCenter.revoke(req.inventoryToken);
+    await jwtCenter.revoke(req.inventoryToken);
   }
   res.status(200).json({ message: 'Logged out successfully.' });
-};
+});
 
 export const listUsers = asyncHandler(async (req: InventoryAuthRequest, res: Response) => {
   const requestingUser = req.inventoryUser;

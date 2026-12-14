@@ -1,5 +1,7 @@
 # Audit Test Report
 
+> **Historical Snapshot:** This report was produced before the five-application consolidation and does not reflect the current unified codebase or automated test suite. For current audit findings and remediation/verification status, see [`018-comprehensive-phr-audit-report.md`](018-comprehensive-phr-audit-report.md) and [`019-remediate-audit-findings-and-verification.md`](019-remediate-audit-findings-and-verification.md).
+
 - Date: 2026-12-14
 - Scope: Workspace-level build and test audit
 - Source changes: None

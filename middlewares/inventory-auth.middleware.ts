@@ -74,7 +74,7 @@ export async function requireInventoryAuth(
     return;
   }
 
-  const decoded = jwtCenter.verify('inventory', token);
+  const decoded = await jwtCenter.verifyAsync('inventory', token);
   if (!decoded) {
     res.status(401).json({ error: 'Invalid or expired token.' });
     return;

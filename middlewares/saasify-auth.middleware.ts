@@ -4,25 +4,33 @@ import { jwtCenter } from '../helpers/jwt-center.js';
 import type { SaasifyUserRole } from '../models/saasify/User.js';
 import type { SaasifyAuthRequest } from '../types/saasify.types.js';
 
-export const requireSaasifyAuth: RequestHandler = (req: SaasifyAuthRequest, res: Response, next: NextFunction) => {
-  const token = jwtCenter.extractFromRequest(req, {
-    cookieName: env.saasifyCookieName,
-    bearer: true
-  });
+export const requireSaasifyAuth: RequestHandler = async (
+  req: SaasifyAuthRequest,
+  res: Response,
+  next: NextFunction
+) => {
+  try {
+    const token = jwtCenter.extractFromRequest(req, {
+      cookieName: env.saasifyCookieName,
+      bearer: true
+    });
 
-  if (!token) {
-    res.status(401).json({ message: 'Unauthorized' });
-    return;
+    if (!token) {
+      res.status(401).json({ message: 'Unauthorized' });
+      return;
+    }
+
+    const decoded = await jwtCenter.verifyAsync('saasify', token);
+    if (!decoded) {
+      res.status(401).json({ message: 'Unauthorized' });
+      return;
+    }
+
+    req.saasifyUser = decoded;
+    next();
+  } catch (err) {
+    next(err);
   }
-
-  const decoded = jwtCenter.verify('saasify', token);
-  if (!decoded) {
-    res.status(401).json({ message: 'Unauthorized' });
-    return;
-  }
-
-  req.saasifyUser = decoded;
-  next();
 };
 
 export function requireSaasifyRole(roles: SaasifyUserRole[]): RequestHandler {
