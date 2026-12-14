@@ -49,13 +49,13 @@
     "helpers/**/*.ts",
     "middlewares/**/*.ts",
     "models/*.ts",
+    "models/leave/**/*.ts",
     "models/saasify/**/*.ts",
     "routes/**/*.ts",
     "types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "employee-leave-management-api",
     "Inventory_management_system",
     "Procurement-System-ServerSide"
   ]

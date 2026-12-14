@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Employees — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <div class="filters-bar">
+          <div class="form-group">
+            <label class="form-label" for="search-emp">Search Name or Email</label>
+            <input class="form-control" type="text" id="search-emp" placeholder="Search employees..." />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="filter-dept">Department</label>
+            <select class="form-control" id="filter-dept">
+              <option value="">All Departments</option>
+            </select>
+          </div>
+          <button class="btn btn-outline" id="refresh-emp">Refresh</button>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title">Employee Directory</div>
+              <div class="card-subtitle" id="emp-count">Loading employees...</div>
+            </div>
+          </div>
+          <div id="emp-table-root" class="muted">Loading...</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Edit Employee Modal -->
+  <div class="modal-backdrop hidden" id="edit-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Edit Employee</h3>
+        <button class="btn btn-ghost btn-icon" id="close-edit-modal" aria-label="Close"></button>
+      </div>
+      <div id="edit-alert" class="alert hidden"></div>
+      <form id="edit-form">
+        <input type="hidden" id="e-id" />
+        <div class="form-group">
+          <label class="form-label" for="e-name">Full Name *</label>
+          <input class="form-control" type="text" id="e-name" required />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="e-email">Work Email *</label>
+          <input class="form-control" type="email" id="e-email" required />
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="e-dept">Department</label>
+            <input class="form-control" type="text" id="e-dept" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="e-phone">Phone</label>
+            <input class="form-control" type="tel" id="e-phone" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="e-role">Role</label>
+            <select class="form-control" id="e-role">
+              <option value="employee">Employee</option>
+              <option value="admin">Admin</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="e-pass">Reset Password (optional)</label>
+            <input class="form-control" type="password" id="e-pass" minlength="8" placeholder="Leave blank to keep" />
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancel-edit-modal">Cancel</button>
+          <button type="submit" class="btn btn-gradient" id="save-edit-btn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- History & Balance Modal -->
+  <div class="modal-backdrop hidden" id="history-modal">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="history-title">Employee Leave History</h3>
+        <button class="btn btn-ghost btn-icon" id="close-history-modal" aria-label="Close"></button>
+      </div>
+      <div id="history-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="done-history-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (async function init() {
+      const user = await LeaveApp.requireAuth({ adminOnly: true });
+      if (!user) return;
+
+      LeaveApp.renderShell({
+        user,
+        active: 'employees',
+        title: 'Employees',
+        subtitle: 'Manage employee profiles, roles, annual balances, and leave history'
+      });
+
+      document.getElementById('close-edit-modal').innerHTML = LeaveApp.icon('close', 18);
+      document.getElementById('close-history-modal').innerHTML = LeaveApp.icon('close', 18);
+
+      const editModal = document.getElementById('edit-modal');
+      const historyModal = document.getElementById('history-modal');
+      const editAlert = document.getElementById('edit-alert');
+
+      document.getElementById('close-edit-modal').addEventListener('click', () => editModal.classList.add('hidden'));
+      document.getElementById('cancel-edit-modal').addEventListener('click', () => editModal.classList.add('hidden'));
+      document.getElementById('close-history-modal').addEventListener('click', () => historyModal.classList.add('hidden'));
+      document.getElementById('done-history-modal').addEventListener('click', () => historyModal.classList.add('hidden'));
+
+      let allEmployees = [];
+
+      async function loadEmployees() {
+        const root = document.getElementById('emp-table-root');
+        root.innerHTML = '<div class="muted">Loading employees...</div>';
+        try {
+          const res = await LeaveApp.api('GET', '/employees');
+          allEmployees = res?.data?.employees || [];
+
+          const depts = Array.from(new Set(allEmployees.map((e) => e.department).filter(Boolean))).sort();
+          const deptSelect = document.getElementById('filter-dept');
+          const curDept = deptSelect.value;
+          deptSelect.innerHTML = `<option value="">All Departments</option>` + depts.map((d) => `<option value="${LeaveApp.escapeHtml(d)}">${LeaveApp.escapeHtml(d)}</option>`).join('');
+          deptSelect.value = curDept;
+
+          renderTable();
+        } catch (err) {
+          root.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+        }
+      }
+
+      function renderTable() {
+        const q = document.getElementById('search-emp').value.trim().toLowerCase();
+        const dept = document.getElementById('filter-dept').value;
+        const filtered = allEmployees.filter((e) => {
+          const matchesQ = !q || e.name.toLowerCase().includes(q) || e.email.toLowerCase().includes(q);
+          const matchesDept = !dept || e.department === dept;
+          return matchesQ && matchesDept;
+        });
+
+        document.getElementById('emp-count').textContent = `${filtered.length} of ${allEmployees.length} employee(s)`;
+        const root = document.getElementById('emp-table-root');
+        if (!filtered.length) {
+          root.innerHTML = `<div class="empty-state"><h3>No employees found</h3><p class="text-sm">Try adjusting your search query or department filter.</p></div>`;
+          return;
+        }
+
+        root.innerHTML = `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Employee</th>
+                  <th>Department</th>
+                  <th>Phone</th>
+                  <th>Joined</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${filtered
+                  .map(
+                    (e) => `
+                  <tr>
+                    <td>
+                      <div style="display:flex;align-items:center;gap:0.65rem;">
+                        <div class="avatar" style="width:32px;height:32px;font-size:0.75rem;">${LeaveApp.escapeHtml(LeaveApp.initials(e.name))}</div>
+                        <div>
+                          <strong>${LeaveApp.escapeHtml(e.name)}</strong>
+                          <div class="text-xs muted">${LeaveApp.escapeHtml(e.email)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td><span class="badge badge-info">${LeaveApp.escapeHtml(e.department || 'Unassigned')}</span></td>
+                    <td>${LeaveApp.escapeHtml(e.phone || '—')}</td>
+                    <td>${LeaveApp.formatDate(e.created_at)}</td>
+                    <td>
+                      <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                        <button class="btn btn-outline btn-sm" data-history="${e.id}">History &amp; Balance</button>
+                        <button class="btn btn-secondary btn-sm" data-edit="${e.id}">Edit</button>
+                        <button class="btn btn-danger btn-sm" data-del="${e.id}" data-name="${LeaveApp.escapeHtml(e.name)}">Delete</button>
+                      </div>
+                    </td>
+                  </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+
+        root.querySelectorAll('[data-history]').forEach((b) =>
+          b.addEventListener('click', () => openHistory(b.getAttribute('data-history')))
+        );
+        root.querySelectorAll('[data-edit]').forEach((b) =>
+          b.addEventListener('click', () => openEdit(b.getAttribute('data-edit')))
+        );
+        root.querySelectorAll('[data-del]').forEach((b) =>
+          b.addEventListener('click', () => deleteEmployee(b.getAttribute('data-del'), b.getAttribute('data-name')))
+        );
+      }
+
+      async function openEdit(id) {
+        editAlert.className = 'alert hidden';
+        try {
+          const res = await LeaveApp.api('GET', `/employees/${id}`);
+          const emp = res.data.employee;
+          document.getElementById('e-id').value = emp.id;
+          document.getElementById('e-name').value = emp.name || '';
+          document.getElementById('e-email').value = emp.email || '';
+          document.getElementById('e-dept').value = emp.department || '';
+          document.getElementById('e-phone').value = emp.phone || '';
+          document.getElementById('e-role').value = emp.role || 'employee';
+          document.getElementById('e-pass').value = '';
+          editModal.classList.remove('hidden');
+        } catch (err) {
+          LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+        }
+      }
+
+      document.getElementById('edit-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        editAlert.className = 'alert hidden';
+        const id = document.getElementById('e-id').value;
+        const payload = {
+          name: document.getElementById('e-name').value.trim(),
+          email: document.getElementById('e-email').value.trim(),
+          department: document.getElementById('e-dept').value.trim() || null,
+          phone: document.getElementById('e-phone').value.trim() || null,
+          role: document.getElementById('e-role').value
+        };
+        const pass = document.getElementById('e-pass').value;
+        if (pass) payload.password = pass;
+
+        const btn = document.getElementById('save-edit-btn');
+        btn.disabled = true;
+        try {
+          await LeaveApp.api('PUT', `/employees/${id}`, payload);
+          editModal.classList.add('hidden');
+          LeaveApp.toast('Employee updated successfully.', 'success');
+          await loadEmployees();
+        } catch (err) {
+          editAlert.textContent = LeaveApp.extractErrorText(err);
+          editAlert.className = 'alert alert-error';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function openHistory(id) {
+        const body = document.getElementById('history-body');
+        body.innerHTML = '<div class="muted">Loading employee leave history...</div>';
+        historyModal.classList.remove('hidden');
+        try {
+          const res = await LeaveApp.api('GET', `/admin/reports/employee/${id}`);
+          const d = res.data;
+          document.getElementById('history-title').textContent = `${d.employee.name} — Leave Report (${d.statistics.year})`;
+          body.innerHTML = `
+            <div style="display:flex;gap:0.65rem;flex-wrap:wrap;margin-bottom:1rem;">
+              <span class="badge badge-info">${LeaveApp.escapeHtml(d.employee.email)}</span>
+              <span class="badge badge-employee">Dept: ${LeaveApp.escapeHtml(d.employee.department || 'N/A')}</span>
+              <span class="badge badge-approved">Approved: ${d.statistics.approved}</span>
+              <span class="badge badge-pending">Pending: ${d.statistics.pending}</span>
+              <span class="badge badge-rejected">Rejected: ${d.statistics.rejected}</span>
+            </div>
+            <h4 style="font-size:0.9rem;margin-bottom:0.5rem;">Annual Leave Balances</h4>
+            <div class="table-wrap" style="margin-bottom:1.15rem;">
+              <table>
+                <thead><tr><th>Leave Type</th><th>Allowed</th><th>Used</th><th>Pending</th><th>Remaining</th></tr></thead>
+                <tbody>
+                  ${(d.leave_balance || [])
+                    .map(
+                      (b) => `
+                    <tr>
+                      <td><strong>${LeaveApp.escapeHtml(b.leave_type)}</strong></td>
+                      <td>${b.allowed_days}</td>
+                      <td>${b.used_days}</td>
+                      <td>${b.pending_days}</td>
+                      <td><strong>${b.remaining_days}</strong></td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+            <h4 style="font-size:0.9rem;margin-bottom:0.5rem;">Leave Request History (${(d.leave_history || []).length})</h4>
+            ${
+              (d.leave_history || []).length
+                ? `<div class="table-wrap">
+                    <table>
+                      <thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Approver</th></tr></thead>
+                      <tbody>
+                        ${d.leave_history
+                          .map(
+                            (r) => `
+                          <tr>
+                            <td>${LeaveApp.escapeHtml(r.leave_type_id?.name || 'Leave')}</td>
+                            <td>${LeaveApp.formatDate(r.start_date)} &rarr; ${LeaveApp.formatDate(r.end_date)}</td>
+                            <td>${r.total_days}</td>
+                            <td>${LeaveApp.statusBadge(r.status)}</td>
+                            <td>${LeaveApp.escapeHtml(r.approved_by?.name || '—')}</td>
+                          </tr>`
+                          )
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>`
+                : `<div class="text-sm muted">No leave requests on record for this employee.</div>`
+            }
+          `;
+        } catch (err) {
+          body.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+        }
+      }
+
+      async function deleteEmployee(id, name) {
+        if (!confirm(`Delete employee "${name}"? This action cannot be undone.`)) return;
+        try {
+          await LeaveApp.api('DELETE', `/employees/${id}`);
+          LeaveApp.toast(`Employee '${name}' deleted.`, 'success');
+          await loadEmployees();
+        } catch (err) {
+          LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+        }
+      }
+
+      document.getElementById('search-emp').addEventListener('input', renderTable);
+      document.getElementById('filter-dept').addEventListener('change', renderTable);
+      document.getElementById('refresh-emp').addEventListener('click', loadEmployees);
+
+      await loadEmployees();
+    })();
+  </script>
+</body>
+</html>

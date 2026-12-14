@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Profile — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <div class="grid-2">
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Account Summary</div>
+                <div class="card-subtitle">Live profile from <span class="font-mono">GET /api/leave/employees/:id</span></div>
+              </div>
+              <span class="badge badge-info" id="role-badge">...</span>
+            </div>
+            <div style="display:flex;align-items:center;gap:1rem;margin-bottom:1.25rem;">
+              <div class="avatar" id="profile-avatar" style="width:56px;height:56px;font-size:1.15rem;">U</div>
+              <div>
+                <div style="font-size:1.15rem;font-weight:800;" id="profile-name">Loading...</div>
+                <div class="text-sm muted" id="profile-email">...</div>
+                <div class="text-xs muted" id="profile-joined"></div>
+              </div>
+            </div>
+            <div style="display:flex;gap:0.65rem;flex-wrap:wrap;">
+              <a href="/leave/requests.html" class="btn btn-secondary btn-sm">My Leave Requests</a>
+              <button class="btn btn-danger btn-sm" id="logout-btn">Sign Out</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Update Profile &amp; Password</div>
+                <div class="card-subtitle">Calls <span class="font-mono">PUT /api/leave/employees/:id</span></div>
+              </div>
+            </div>
+            <div id="profile-alert" class="alert hidden"></div>
+            <form id="profile-form">
+              <div class="form-group">
+                <label class="form-label" for="p-name">Full Name *</label>
+                <input class="form-control" type="text" id="p-name" required />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="p-email">Work Email *</label>
+                <input class="form-control" type="email" id="p-email" required />
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="p-dept">Department</label>
+                  <input class="form-control" type="text" id="p-dept" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="p-phone">Phone</label>
+                  <input class="form-control" type="tel" id="p-phone" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label class="form-label" for="p-pass">New Password (optional)</label>
+                  <input class="form-control" type="password" id="p-pass" minlength="8" placeholder="Leave blank to keep current" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="p-pass-confirm">Confirm New Password</label>
+                  <input class="form-control" type="password" id="p-pass-confirm" minlength="8" placeholder="Repeat new password" />
+                </div>
+              </div>
+              <button type="submit" class="btn btn-gradient" id="save-profile-btn">Save Profile Changes</button>
+            </form>
+          </div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (async function init() {
+      const user = await LeaveApp.requireAuth();
+      if (!user) return;
+
+      LeaveApp.renderShell({
+        user,
+        active: 'profile',
+        title: 'My Profile',
+        subtitle: 'Manage your personal contact information and password'
+      });
+
+      document.getElementById('logout-btn').addEventListener('click', LeaveApp.logout);
+
+      function paintProfile(u) {
+        document.getElementById('profile-avatar').textContent = LeaveApp.initials(u.name);
+        document.getElementById('profile-name').textContent = u.name;
+        document.getElementById('profile-email').textContent = u.email;
+        document.getElementById('profile-joined').textContent = u.created_at ? `Member since ${LeaveApp.formatDate(u.created_at)}` : '';
+        const badge = document.getElementById('role-badge');
+        badge.textContent = u.role;
+        badge.className = `badge ${u.role === 'admin' ? 'badge-admin' : 'badge-employee'}`;
+
+        document.getElementById('p-name').value = u.name || '';
+        document.getElementById('p-email').value = u.email || '';
+        document.getElementById('p-dept').value = u.department || '';
+        document.getElementById('p-phone').value = u.phone || '';
+      }
+
+      try {
+        const res = await LeaveApp.api('GET', `/employees/${user.id}`);
+        paintProfile(res.data.employee);
+      } catch {
+        paintProfile(user);
+      }
+
+      const alertBox = document.getElementById('profile-alert');
+      document.getElementById('profile-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        alertBox.className = 'alert hidden';
+
+        const password = document.getElementById('p-pass').value;
+        const confirm = document.getElementById('p-pass-confirm').value;
+        if (password && password !== confirm) {
+          alertBox.textContent = 'New password confirmation does not match.';
+          alertBox.className = 'alert alert-error';
+          return;
+        }
+
+        const payload = {
+          name: document.getElementById('p-name').value.trim(),
+          email: document.getElementById('p-email').value.trim(),
+          department: document.getElementById('p-dept').value.trim() || null,
+          phone: document.getElementById('p-phone').value.trim() || null
+        };
+        if (password) {
+          payload.password = password;
+          payload.password_confirmation = confirm;
+        }
+
+        const btn = document.getElementById('save-profile-btn');
+        btn.disabled = true;
+        try {
+          const res = await LeaveApp.api('PUT', `/employees/${user.id}`, payload);
+          const updated = res.data.employee;
+          LeaveApp.saveSession(LeaveApp.getToken(), updated);
+          paintProfile(updated);
+          document.getElementById('p-pass').value = '';
+          document.getElementById('p-pass-confirm').value = '';
+          alertBox.textContent = 'Profile updated successfully.';
+          alertBox.className = 'alert alert-success';
+          LeaveApp.toast('Profile saved!', 'success');
+        } catch (err) {
+          alertBox.textContent = LeaveApp.extractErrorText(err);
+          alertBox.className = 'alert alert-error';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

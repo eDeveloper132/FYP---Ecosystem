@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LeaveFlow — Employee Leave Management Portal</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <header class="public-header">
+    <nav class="public-nav">
+      <a href="/leave/index.html" class="brand">
+        <span class="brand-mark" id="brand-icon"></span>
+        <span>LeaveFlow</span>
+      </a>
+      <div class="public-nav-actions" id="nav-actions">
+        <a href="/leave/leave-types.html" class="btn btn-ghost">Leave Policies</a>
+        <a href="/leave/login.html" class="btn btn-outline">Sign In</a>
+        <a href="/leave/register.html" class="btn btn-gradient">Get Started</a>
+        <button class="btn btn-outline btn-icon" id="theme-btn" aria-label="Toggle theme"></button>
+      </div>
+    </nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div>
+        <div class="hero-pill">
+          <span id="health-dot" style="width:8px;height:8px;border-radius:50%;background:var(--warning);display:inline-block;"></span>
+          <span id="health-label">Checking Leave API status...</span>
+        </div>
+        <h1>Modern <span>Employee Leave</span> Management &amp; HR Analytics</h1>
+        <p>
+          Submit time-off requests with automatic working-day calculation, prevent schedule overlaps,
+          streamline admin approvals, and inspect department-wide leave trends from one unified workspace.
+        </p>
+        <div class="hero-cta" id="hero-cta">
+          <a href="/leave/login.html" class="btn btn-gradient">Sign In to Workspace</a>
+          <a href="/leave/register.html" class="btn btn-secondary">Register as Employee</a>
+        </div>
+      </div>
+
+      <div class="card" style="padding:1.5rem;">
+        <div class="card-header">
+          <div>
+            <div class="card-title">Seeded Demo Accounts</div>
+            <div class="card-subtitle">Ready to test both Admin &amp; Employee portals</div>
+          </div>
+          <span class="badge badge-info">Live API</span>
+        </div>
+        <div style="display:flex;flex-direction:column;gap:0.75rem;">
+          <div style="padding:0.85rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.25rem;">
+              <strong>Admin User</strong>
+              <span class="badge badge-admin">Admin</span>
+            </div>
+            <div class="text-sm muted font-mono">admin@example.com / password123</div>
+          </div>
+          <div style="padding:0.85rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.25rem;">
+              <strong>Kasun Perera (IT)</strong>
+              <span class="badge badge-employee">Employee</span>
+            </div>
+            <div class="text-sm muted font-mono">kasun@example.com / password123</div>
+          </div>
+          <div style="padding:0.85rem;border:1px solid var(--border);border-radius:var(--radius-md);background:var(--bg-subtle);">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.25rem;">
+              <strong>Nimal Silva (HR) · Saman Fernando (Finance)</strong>
+              <span class="badge badge-employee">Employees</span>
+            </div>
+            <div class="text-sm muted font-mono">nimal@example.com · saman@example.com</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="section">
+      <div class="section-title">Available Leave Policies</div>
+      <div class="section-sub">Loaded live from <span class="font-mono">GET /api/leave/leave-types</span></div>
+      <div class="grid-3" id="public-leave-types">
+        <div class="card muted">Loading leave policies...</div>
+      </div>
+    </section>
+
+    <section class="section" style="padding-top:1rem;">
+      <div class="section-title">Core Capabilities</div>
+      <div class="section-sub">Complete coverage of the Express + Mongoose Employee Leave API</div>
+      <div class="grid-3">
+        <div class="card">
+          <div class="card-title" style="margin-bottom:0.4rem;">Smart Working-Day Engine</div>
+          <p class="text-sm muted">Automatically excludes Saturdays and Sundays, detects overlapping dates, and validates remaining annual balances in real time.</p>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:0.4rem;">FIFO Approval Queue</div>
+          <p class="text-sm muted">Admins review oldest pending requests first, inspect employee balances before deciding, and log rejection reasons with email notifications.</p>
+        </div>
+        <div class="card">
+          <div class="card-title" style="margin-bottom:0.4rem;">HR Analytics &amp; CSV Export</div>
+          <p class="text-sm muted">Monthly summaries, department comparisons, 12-month leave trends, year-over-year deltas, attendance patterns, and one-click CSV export.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    document.getElementById('brand-icon').innerHTML = LeaveApp.icon('calendar', 18);
+    const themeBtn = document.getElementById('theme-btn');
+    themeBtn.innerHTML = LeaveApp.icon('theme', 17);
+    themeBtn.addEventListener('click', LeaveApp.toggleTheme);
+
+    // Show Dashboard CTA if already authenticated
+    if (LeaveApp.getToken() && LeaveApp.getUser()) {
+      const user = LeaveApp.getUser();
+      document.getElementById('nav-actions').innerHTML = `
+        <span class="text-sm muted">Signed in as <strong>${LeaveApp.escapeHtml(user.name)}</strong></span>
+        <a href="/leave/dashboard.html" class="btn btn-gradient">Open Dashboard</a>
+        <button class="btn btn-outline btn-icon" id="theme-btn-auth" aria-label="Toggle theme">${LeaveApp.icon('theme', 17)}</button>
+      `;
+      document.getElementById('theme-btn-auth').addEventListener('click', LeaveApp.toggleTheme);
+      document.getElementById('hero-cta').innerHTML = `
+        <a href="/leave/dashboard.html" class="btn btn-gradient">Go to My Dashboard</a>
+        <a href="/leave/requests.html" class="btn btn-secondary">Manage Leave Requests</a>
+      `;
+    }
+
+    // Check API health
+    LeaveApp.api('GET', '/health', null, { noAuth: true, skipAuthRedirect: true })
+      .then((res) => {
+        document.getElementById('health-dot').style.background = 'var(--success)';
+        document.getElementById('health-label').textContent = res.service || 'Leave API Online';
+      })
+      .catch(() => {
+        document.getElementById('health-dot').style.background = 'var(--danger)';
+        document.getElementById('health-label').textContent = 'Leave API Offline — Start Express Server';
+      });
+
+    // Load public leave types
+    LeaveApp.api('GET', '/leave-types', null, { noAuth: true, skipAuthRedirect: true })
+      .then((res) => {
+        const list = res?.data?.leave_types || [];
+        const container = document.getElementById('public-leave-types');
+        if (!list.length) {
+          container.innerHTML = `<div class="card muted">No leave types configured yet.</div>`;
+          return;
+        }
+        container.innerHTML = list
+          .map(
+            (lt) => `
+          <div class="card">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+              <div class="card-title">${LeaveApp.escapeHtml(lt.name)}</div>
+              <span class="badge badge-approved">${lt.days_allowed} days/yr</span>
+            </div>
+            <p class="text-sm muted">${LeaveApp.escapeHtml(lt.description || 'Standard company leave policy.')}</p>
+          </div>`
+          )
+          .join('');
+      })
+      .catch((err) => {
+        document.getElementById('public-leave-types').innerHTML = `<div class="card muted">Unable to load policies: ${LeaveApp.escapeHtml(err.message)}</div>`;
+      });
+  </script>
+</body>
+</html>

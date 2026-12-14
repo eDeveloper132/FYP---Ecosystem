@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Register — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body class="auth-page">
+  <header class="public-header">
+    <nav class="public-nav">
+      <a href="/leave/index.html" class="brand">
+        <span class="brand-mark" id="brand-icon"></span>
+        <span>LeaveFlow</span>
+      </a>
+      <div class="public-nav-actions">
+        <a href="/leave/login.html" class="btn btn-outline">Sign In</a>
+        <button class="btn btn-outline btn-icon" id="theme-btn" aria-label="Toggle theme"></button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="auth-center">
+    <div class="auth-card" style="max-width:520px;">
+      <h1>Create employee account</h1>
+      <p class="sub">Register to submit leave requests and track your annual leave balances.</p>
+
+      <div id="alert-box" class="alert hidden"></div>
+
+      <form id="register-form" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="name">Full Name *</label>
+          <input class="form-control" type="text" id="name" required placeholder="John Doe" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="email">Work Email *</label>
+          <input class="form-control" type="email" id="email" required placeholder="john@example.com" />
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="department">Department</label>
+            <input class="form-control" type="text" id="department" placeholder="e.g. Engineering, HR, Finance" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="phone">Phone</label>
+            <input class="form-control" type="tel" id="phone" placeholder="0771234567" />
+          </div>
+        </div>
+
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="password">Password * (min 8 chars)</label>
+            <input class="form-control" type="password" id="password" required minlength="8" placeholder="At least 8 characters" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="password_confirmation">Confirm Password *</label>
+            <input class="form-control" type="password" id="password_confirmation" required minlength="8" placeholder="Repeat password" />
+          </div>
+        </div>
+
+        <button type="submit" class="btn btn-gradient" id="submit-btn" style="width:100%;margin-top:0.35rem;">
+          Create Account
+        </button>
+      </form>
+
+      <p class="text-sm muted" style="text-align:center;margin-top:1.25rem;">
+        Already have an account? <a href="/leave/login.html" style="color:var(--primary);font-weight:600;">Sign in</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('brand-icon').innerHTML = LeaveApp.icon('calendar', 18);
+    const themeBtn = document.getElementById('theme-btn');
+    themeBtn.innerHTML = LeaveApp.icon('theme', 17);
+    themeBtn.addEventListener('click', LeaveApp.toggleTheme);
+
+    const alertBox = document.getElementById('alert-box');
+    function showAlert(msg, type) {
+      alertBox.textContent = msg;
+      alertBox.className = `alert alert-${type}`;
+    }
+
+    document.getElementById('register-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      alertBox.className = 'alert hidden';
+      const btn = document.getElementById('submit-btn');
+
+      const payload = {
+        name: document.getElementById('name').value.trim(),
+        email: document.getElementById('email').value.trim(),
+        department: document.getElementById('department').value.trim() || null,
+        phone: document.getElementById('phone').value.trim() || null,
+        password: document.getElementById('password').value,
+        password_confirmation: document.getElementById('password_confirmation').value
+      };
+
+      if (!payload.name || !payload.email || !payload.password) {
+        showAlert('Name, email, and password are required.', 'error');
+        return;
+      }
+      if (payload.password !== payload.password_confirmation) {
+        showAlert('Passwords do not match.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Creating account...';
+      try {
+        const res = await LeaveApp.api('POST', '/register', payload, { noAuth: true, skipAuthRedirect: true });
+        LeaveApp.saveSession(res.data.token, res.data.user);
+        window.location.href = '/leave/dashboard.html';
+      } catch (err) {
+        showAlert(LeaveApp.extractErrorText(err), 'error');
+        btn.disabled = false;
+        btn.textContent = 'Create Account';
+      }
+    });
+  </script>
+</body>
+</html>

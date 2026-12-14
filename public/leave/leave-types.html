@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leave Types — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+  <div id="layout-wrapper"></div>
+
+  <!-- Create / Edit Leave Type Modal (Admin) -->
+  <div class="modal-backdrop hidden" id="lt-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="lt-modal-title">New Leave Type</h3>
+        <button class="btn btn-ghost btn-icon" id="close-lt-modal" aria-label="Close"></button>
+      </div>
+      <div id="lt-alert" class="alert hidden"></div>
+      <form id="lt-form">
+        <input type="hidden" id="lt-id" />
+        <div class="form-group">
+          <label class="form-label" for="lt-name">Policy Name * (max 100 chars)</label>
+          <input class="form-control" type="text" id="lt-name" maxlength="100" required placeholder="e.g. Annual Leave, Maternity Leave" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lt-days">Days Allowed per Year * (1–365)</label>
+          <input class="form-control" type="number" id="lt-days" min="1" max="365" required placeholder="14" />
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="lt-desc">Description</label>
+          <textarea class="form-control" id="lt-desc" placeholder="Eligibility rules, documentation requirements, etc."></textarea>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancel-lt-modal">Cancel</button>
+          <button type="submit" class="btn btn-gradient" id="save-lt-btn">Save Leave Type</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    (async function init() {
+      let user = null;
+      if (LeaveApp.getToken()) {
+        try {
+          const me = await LeaveApp.api('GET', '/me', null, { skipAuthRedirect: true });
+          user = me?.data?.user || null;
+          if (user) LeaveApp.saveSession(LeaveApp.getToken(), user);
+        } catch {
+          user = null;
+        }
+      }
+
+      const isAdmin = Boolean(user && user.role === 'admin');
+      const wrapper = document.getElementById('layout-wrapper');
+
+      if (user) {
+        wrapper.innerHTML = `
+          <div class="app-shell">
+            <aside class="sidebar" id="app-sidebar"></aside>
+            <div class="main-area">
+              <header class="topbar" id="app-topbar"></header>
+              <main class="page-content">
+                <div class="card-header" style="margin-bottom:0;">
+                  <div>
+                    <div class="card-title">Configured Leave Policies</div>
+                    <div class="card-subtitle" id="lt-count">Loading leave types...</div>
+                  </div>
+                  ${isAdmin ? `<button class="btn btn-gradient btn-sm" id="add-lt-btn">${LeaveApp.icon('plus', 15)}<span>Add Leave Type</span></button>` : ''}
+                </div>
+                <div class="grid-3" id="lt-grid"><div class="card muted">Loading...</div></div>
+              </main>
+            </div>
+          </div>`;
+        LeaveApp.renderShell({
+          user,
+          active: 'leave-types',
+          title: 'Leave Types',
+          subtitle: isAdmin ? 'Configure company leave categories and annual allowances' : 'View available company leave categories and annual allowances'
+        });
+      } else {
+        wrapper.innerHTML = `
+          <header class="public-header">
+            <nav class="public-nav">
+              <a href="/leave/index.html" class="brand">
+                <span class="brand-mark">${LeaveApp.icon('calendar', 18)}</span>
+                <span>LeaveFlow</span>
+              </a>
+              <div class="public-nav-actions">
+                <a href="/leave/login.html" class="btn btn-outline">Sign In</a>
+                <a href="/leave/register.html" class="btn btn-gradient">Register</a>
+                <button class="btn btn-outline btn-icon" id="pub-theme-btn" aria-label="Toggle theme">${LeaveApp.icon('theme', 17)}</button>
+              </div>
+            </nav>
+          </header>
+          <main class="section">
+            <div class="section-title">Company Leave Policies</div>
+            <div class="section-sub" id="lt-count">Public directory of available leave types</div>
+            <div class="grid-3" id="lt-grid"><div class="card muted">Loading...</div></div>
+          </main>`;
+        document.getElementById('pub-theme-btn').addEventListener('click', LeaveApp.toggleTheme);
+      }
+
+      document.getElementById('close-lt-modal').innerHTML = LeaveApp.icon('close', 18);
+      const ltModal = document.getElementById('lt-modal');
+      const ltAlert = document.getElementById('lt-alert');
+      document.getElementById('close-lt-modal').addEventListener('click', () => ltModal.classList.add('hidden'));
+      document.getElementById('cancel-lt-modal').addEventListener('click', () => ltModal.classList.add('hidden'));
+
+      let leaveTypes = [];
+
+      function openCreate() {
+        ltAlert.className = 'alert hidden';
+        document.getElementById('lt-modal-title').textContent = 'Create Leave Type';
+        document.getElementById('save-lt-btn').textContent = 'Create Policy';
+        document.getElementById('lt-id').value = '';
+        document.getElementById('lt-name').value = '';
+        document.getElementById('lt-days').value = '10';
+        document.getElementById('lt-desc').value = '';
+        ltModal.classList.remove('hidden');
+      }
+
+      async function openEdit(id) {
+        ltAlert.className = 'alert hidden';
+        try {
+          const res = await LeaveApp.api('GET', `/leave-types/${id}`, null, { noAuth: !user });
+          const lt = res.data.leave_type;
+          document.getElementById('lt-modal-title').textContent = 'Edit Leave Type';
+          document.getElementById('save-lt-btn').textContent = 'Save Changes';
+          document.getElementById('lt-id').value = lt.id;
+          document.getElementById('lt-name').value = lt.name;
+          document.getElementById('lt-days').value = String(lt.days_allowed);
+          document.getElementById('lt-desc').value = lt.description || '';
+          ltModal.classList.remove('hidden');
+        } catch (err) {
+          LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+        }
+      }
+
+      async function removeType(id, name) {
+        if (!confirm(`Delete leave type "${name}"? Types with existing leave requests cannot be deleted.`)) return;
+        try {
+          await LeaveApp.api('DELETE', `/leave-types/${id}`);
+          LeaveApp.toast(`Leave type '${name}' deleted.`, 'success');
+          await loadTypes();
+        } catch (err) {
+          LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+        }
+      }
+
+      document.getElementById('add-lt-btn')?.addEventListener('click', openCreate);
+
+      document.getElementById('lt-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        ltAlert.className = 'alert hidden';
+        const id = document.getElementById('lt-id').value;
+        const payload = {
+          name: document.getElementById('lt-name').value.trim(),
+          days_allowed: Number(document.getElementById('lt-days').value),
+          description: document.getElementById('lt-desc').value.trim() || null
+        };
+        const btn = document.getElementById('save-lt-btn');
+        btn.disabled = true;
+        try {
+          if (id) {
+            await LeaveApp.api('PUT', `/leave-types/${id}`, payload);
+            LeaveApp.toast('Leave type updated!', 'success');
+          } else {
+            await LeaveApp.api('POST', '/leave-types', payload);
+            LeaveApp.toast('Leave type created!', 'success');
+          }
+          ltModal.classList.add('hidden');
+          await loadTypes();
+        } catch (err) {
+          ltAlert.textContent = LeaveApp.extractErrorText(err);
+          ltAlert.className = 'alert alert-error';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function loadTypes() {
+        const grid = document.getElementById('lt-grid');
+        try {
+          const res = await LeaveApp.api('GET', '/leave-types', null, { noAuth: true, skipAuthRedirect: true });
+          leaveTypes = res?.data?.leave_types || [];
+          document.getElementById('lt-count').textContent = `${leaveTypes.length} leave policy type(s) active`;
+
+          if (!leaveTypes.length) {
+            grid.innerHTML = `<div class="card empty-state"><h3>No leave types yet</h3></div>`;
+            return;
+          }
+
+          grid.innerHTML = leaveTypes
+            .map(
+              (lt) => `
+            <div class="card" style="display:flex;flex-direction:column;justify-content:space-between;gap:1rem;">
+              <div>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:0.5rem;margin-bottom:0.6rem;">
+                  <div class="card-title">${LeaveApp.escapeHtml(lt.name)}</div>
+                  <span class="badge badge-approved">${lt.days_allowed} days/yr</span>
+                </div>
+                <p class="text-sm muted">${LeaveApp.escapeHtml(lt.description || 'No description provided.')}</p>
+              </div>
+              <div style="display:flex;justify-content:space-between;align-items:center;padding-top:0.75rem;border-top:1px solid var(--border);">
+                <span class="text-xs muted">Created ${LeaveApp.formatDate(lt.created_at)}</span>
+                ${
+                  isAdmin
+                    ? `<div style="display:flex;gap:0.4rem;">
+                        <button class="btn btn-secondary btn-sm" data-edit="${lt.id}">Edit</button>
+                        <button class="btn btn-danger btn-sm" data-del="${lt.id}" data-name="${LeaveApp.escapeHtml(lt.name)}">Delete</button>
+                      </div>`
+                    : `<a href="/leave/requests.html?new=1" class="btn btn-outline btn-sm">Apply</a>`
+                }
+              </div>
+            </div>`
+            )
+            .join('');
+
+          if (isAdmin) {
+            grid.querySelectorAll('[data-edit]').forEach((b) =>
+              b.addEventListener('click', () => openEdit(b.getAttribute('data-edit')))
+            );
+            grid.querySelectorAll('[data-del]').forEach((b) =>
+              b.addEventListener('click', () => removeType(b.getAttribute('data-del'), b.getAttribute('data-name')))
+            );
+          }
+        } catch (err) {
+          grid.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+        }
+      }
+
+      await loadTypes();
+    })();
+  </script>
+</body>
+</html>

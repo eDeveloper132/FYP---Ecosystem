@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body class="auth-page">
+  <header class="public-header">
+    <nav class="public-nav">
+      <a href="/leave/index.html" class="brand">
+        <span class="brand-mark" id="brand-icon"></span>
+        <span>LeaveFlow</span>
+      </a>
+      <div class="public-nav-actions">
+        <a href="/leave/register.html" class="btn btn-outline">Create Account</a>
+        <button class="btn btn-outline btn-icon" id="theme-btn" aria-label="Toggle theme"></button>
+      </div>
+    </nav>
+  </header>
+
+  <main class="auth-center">
+    <div class="auth-card">
+      <h1>Welcome back</h1>
+      <p class="sub">Sign in with your LeaveFlow credentials to manage leave requests.</p>
+
+      <div id="alert-box" class="alert hidden"></div>
+
+      <form id="login-form" novalidate>
+        <div class="form-group">
+          <label class="form-label" for="email">Work Email</label>
+          <input class="form-control" type="email" id="email" name="email" placeholder="you@example.com" required autocomplete="email" />
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="password">Password</label>
+          <input class="form-control" type="password" id="password" name="password" placeholder="Enter your password" required autocomplete="current-password" />
+        </div>
+
+        <button type="submit" class="btn btn-gradient" id="submit-btn" style="width:100%;margin-top:0.35rem;">
+          Sign In
+        </button>
+      </form>
+
+      <div class="demo-strip">
+        <div class="demo-strip-title">Quick Demo Autofill</div>
+        <div class="demo-btns">
+          <button type="button" class="btn btn-secondary btn-sm" id="fill-admin">Admin Demo</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="fill-emp">Employee Demo</button>
+        </div>
+      </div>
+
+      <p class="text-sm muted" style="text-align:center;margin-top:1.25rem;">
+        New employee? <a href="/leave/register.html" style="color:var(--primary);font-weight:600;">Register an account</a>
+      </p>
+    </div>
+  </main>
+
+  <script>
+    document.getElementById('brand-icon').innerHTML = LeaveApp.icon('calendar', 18);
+    const themeBtn = document.getElementById('theme-btn');
+    themeBtn.innerHTML = LeaveApp.icon('theme', 17);
+    themeBtn.addEventListener('click', LeaveApp.toggleTheme);
+
+    if (LeaveApp.getToken() && LeaveApp.getUser()) {
+      window.location.href = '/leave/dashboard.html';
+    }
+
+    const alertBox = document.getElementById('alert-box');
+    function showAlert(msg, type) {
+      alertBox.textContent = msg;
+      alertBox.className = `alert alert-${type}`;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('expired') === '1') {
+      showAlert('Your session expired or was revoked. Please sign in again.', 'warning');
+    }
+
+    document.getElementById('fill-admin').addEventListener('click', () => {
+      document.getElementById('email').value = 'admin@example.com';
+      document.getElementById('password').value = 'password123';
+    });
+    document.getElementById('fill-emp').addEventListener('click', () => {
+      document.getElementById('email').value = 'kasun@example.com';
+      document.getElementById('password').value = 'password123';
+    });
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      alertBox.className = 'alert hidden';
+      const btn = document.getElementById('submit-btn');
+      const email = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      if (!email || !password) {
+        showAlert('Please enter both email and password.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Signing in...';
+      try {
+        const res = await LeaveApp.api('POST', '/login', { email, password }, { noAuth: true, skipAuthRedirect: true });
+        LeaveApp.saveSession(res.data.token, res.data.user);
+        window.location.href = '/leave/dashboard.html';
+      } catch (err) {
+        showAlert(LeaveApp.extractErrorText(err), 'error');
+        btn.disabled = false;
+        btn.textContent = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

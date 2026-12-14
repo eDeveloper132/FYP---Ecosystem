@@ -5,6 +5,7 @@ import chalk from 'chalk';
 import { env } from './config/env.js';
 import { connectDatabase } from './config/db.js';
 import { seedDefaultUsers } from './config/seed.js';
+import { seedLeaveDefaults } from './config/seed-leave.js';
 import apiRoutes from './routes/index.js';
 import { securityHeaders, globalRateLimit } from './middlewares/saasify-security.middleware.js';
 import { notFoundHandler } from './middlewares/not-found.middleware.js';
@@ -30,10 +31,10 @@ app.get('/health', (_req, res) => {
   res.status(200).json({ ok: true });
 });
 
-// Serve MedicPOS static HTML frontend
+// Serve static HTML frontends (MedicPOS, SaaSify, LeaveFlow)
 app.use(express.static('public'));
 
-// Mount unified ecosystem API (MedicPOS + SaaSify)
+// Mount unified ecosystem API (MedicPOS + SaaSify + Leave API)
 app.use('/api', apiRoutes);
 app.use('/api', notFoundHandler);
 
@@ -44,10 +45,11 @@ async function startServer(): Promise<void> {
   const dbConnected = await connectDatabase();
   if (dbConnected && env.seedDefaultUsers) {
     await seedDefaultUsers();
+    await seedLeaveDefaults();
   }
 
   app.listen(env.port, () => {
-    console.log(chalk.green(`Ecosystem Server (MedicPOS + SaaSify) running at http://localhost:${env.port}`));
+    console.log(chalk.green(`Ecosystem Server (MedicPOS + SaaSify + Leave API) running at http://localhost:${env.port}`));
     console.log(chalk.blue(`API Health Check: http://localhost:${env.port}/api/health`));
   });
 }

@@ -12,13 +12,14 @@ import saasifyRoutes from './saasify/index.js';
 import saasifyCsrfRoutes from './saasify/csrf.routes.js';
 import saasifyProfileRoutes from './saasify/profile.routes.js';
 import saasifyProtectedRoutes from './saasify/protected.routes.js';
+import leaveRoutes from './leave/index.js';
 
 const router = Router();
 
 router.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',
-    services: ['MedicPOS', 'SaaSify'],
+    services: ['MedicPOS', 'SaaSify', 'EmployeeLeaveAPI'],
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString()
   });
@@ -41,5 +42,8 @@ router.use('/protected', saasifyProtectedRoutes);
 
 // SaaSify namespaced routes (/api/saasify/*)
 router.use('/saasify', saasifyRoutes);
+
+// Employee Leave Management API routes (/api/leave/*)
+router.use('/leave', leaveRoutes);
 
 export default router;

@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content" id="dashboard-root">
+        <div class="card muted">Loading dashboard...</div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (async function init() {
+      const user = await LeaveApp.requireAuth();
+      if (!user) return;
+
+      const isAdmin = user.role === 'admin';
+      LeaveApp.renderShell({
+        user,
+        active: 'dashboard',
+        title: isAdmin ? 'Admin Dashboard' : `Welcome back, ${user.name.split(' ')[0]}`,
+        subtitle: isAdmin
+          ? 'Organization-wide leave overview and recent activity'
+          : 'Your leave balances, pending requests, and quick actions'
+      });
+
+      const extra = document.getElementById('topbar-extra-actions');
+      if (extra) {
+        extra.innerHTML = isAdmin
+          ? `<a href="/leave/approvals.html" class="btn btn-gradient btn-sm">${LeaveApp.icon('checkCircle', 15)}<span>Review Queue</span></a>`
+          : `<a href="/leave/requests.html?new=1" class="btn btn-gradient btn-sm">${LeaveApp.icon('plus', 15)}<span>Apply for Leave</span></a>`;
+      }
+
+      const root = document.getElementById('dashboard-root');
+
+      try {
+        if (isAdmin) {
+          const res = await LeaveApp.api('GET', '/admin/dashboard');
+          const d = res.data;
+          const s = d.summary;
+          const m = d.current_month;
+          const recent = d.recent_requests || [];
+
+          root.innerHTML = `
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Total Employees</span>${LeaveApp.icon('users', 16)}</div>
+                <div class="stat-value">${s.total_employees}</div>
+                <div class="stat-sub">Active staff members</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Pending Approvals</span>${LeaveApp.icon('checkCircle', 16)}</div>
+                <div class="stat-value" style="color:var(--warning);">${s.pending_requests}</div>
+                <div class="stat-sub"><a href="/leave/approvals.html" style="color:var(--primary);font-weight:600;">Open approval queue &rarr;</a></div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Approved Requests</span>${LeaveApp.icon('calendar', 16)}</div>
+                <div class="stat-value" style="color:var(--success);">${s.approved_requests}</div>
+                <div class="stat-sub">Out of ${s.total_leave_requests} total</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Rejected Requests</span>${LeaveApp.icon('fileText', 16)}</div>
+                <div class="stat-value" style="color:var(--danger);">${s.rejected_requests}</div>
+                <div class="stat-sub">Declined with reason</div>
+              </div>
+            </div>
+
+            <div class="grid-2">
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">Current Month (${LeaveApp.escapeHtml(m.month)})</div>
+                    <div class="card-subtitle">Monthly request submission &amp; approval ratio</div>
+                  </div>
+                  <a href="/leave/reports.html" class="btn btn-outline btn-sm">Full Reports</a>
+                </div>
+                <div style="display:flex;gap:1.5rem;margin-bottom:1rem;">
+                  <div>
+                    <div class="text-xs muted">SUBMITTED</div>
+                    <div style="font-size:1.6rem;font-weight:800;">${m.total_requests}</div>
+                  </div>
+                  <div>
+                    <div class="text-xs muted">APPROVED</div>
+                    <div style="font-size:1.6rem;font-weight:800;color:var(--success);">${m.approved_requests}</div>
+                  </div>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${m.total_requests > 0 ? Math.round((m.approved_requests / m.total_requests) * 100) : 0}%"></div>
+                </div>
+                <div class="text-xs muted" style="margin-top:0.5rem;">
+                  ${m.total_requests > 0 ? Math.round((m.approved_requests / m.total_requests) * 100) : 0}% approval rate this month
+                </div>
+              </div>
+
+              <div class="card">
+                <div class="card-header">
+                  <div>
+                    <div class="card-title">Admin Quick Actions</div>
+                    <div class="card-subtitle">Jump straight to key HR workflows</div>
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.65rem;">
+                  <a href="/leave/approvals.html" class="btn btn-secondary">Pending Approvals (${s.pending_requests})</a>
+                  <a href="/leave/employees.html" class="btn btn-secondary">Employee Directory</a>
+                  <a href="/leave/leave-types.html" class="btn btn-secondary">Manage Leave Types</a>
+                  <a href="/leave/reports.html" class="btn btn-secondary">Analytics &amp; CSV</a>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">Recent Leave Requests</div>
+                  <div class="card-subtitle">Latest 10 submissions across all departments</div>
+                </div>
+                <a href="/leave/requests.html" class="btn btn-outline btn-sm">View All</a>
+              </div>
+              ${renderRecentTable(recent, true)}
+            </div>
+          `;
+        } else {
+          const [typesRes, reqsRes] = await Promise.all([
+            LeaveApp.api('GET', '/leave-types'),
+            LeaveApp.api('GET', '/leave-requests')
+          ]);
+          const leaveTypes = typesRes?.data?.leave_types || [];
+          const requests = reqsRes?.data?.leave_requests || [];
+          const currentYear = new Date().getUTCFullYear();
+
+          const thisYearReqs = requests.filter((r) => new Date(r.start_date).getUTCFullYear() === currentYear);
+          const pendingCount = requests.filter((r) => r.status === 'pending').length;
+          const approvedCount = requests.filter((r) => r.status === 'approved').length;
+          const rejectedCount = requests.filter((r) => r.status === 'rejected').length;
+
+          const balanceCards = leaveTypes
+            .map((lt) => {
+              const matching = thisYearReqs.filter((r) => {
+                const rid = typeof r.leave_type_id === 'object' && r.leave_type_id ? r.leave_type_id._id || r.leave_type_id.id : r.leave_type_id;
+                return String(rid) === String(lt.id);
+              });
+              const used = matching.filter((r) => r.status === 'approved').reduce((s, r) => s + Number(r.total_days || 0), 0);
+              const pending = matching.filter((r) => r.status === 'pending').reduce((s, r) => s + Number(r.total_days || 0), 0);
+              const remaining = Math.max(0, lt.days_allowed - used);
+              const pct = lt.days_allowed > 0 ? Math.min(100, Math.round((used / lt.days_allowed) * 100)) : 0;
+
+              return `
+                <div class="card">
+                  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.45rem;">
+                    <div class="card-title">${LeaveApp.escapeHtml(lt.name)}</div>
+                    <span class="badge badge-info">${lt.days_allowed} days/yr</span>
+                  </div>
+                  <div style="font-size:1.75rem;font-weight:800;color:var(--primary);margin-bottom:0.25rem;">
+                    ${remaining} <span class="text-sm muted" style="font-weight:500;">days left</span>
+                  </div>
+                  <div class="progress-track" style="margin:0.5rem 0;">
+                    <div class="progress-fill" style="width:${pct}%"></div>
+                  </div>
+                  <div class="text-xs muted">Used: <strong>${used}</strong> · Pending: <strong>${pending}</strong> · Year ${currentYear}</div>
+                </div>
+              `;
+            })
+            .join('');
+
+          root.innerHTML = `
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Total Requests</span>${LeaveApp.icon('fileText', 16)}</div>
+                <div class="stat-value">${requests.length}</div>
+                <div class="stat-sub">All-time submissions</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Pending</span>${LeaveApp.icon('calendar', 16)}</div>
+                <div class="stat-value" style="color:var(--warning);">${pendingCount}</div>
+                <div class="stat-sub">Awaiting admin review</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Approved</span>${LeaveApp.icon('checkCircle', 16)}</div>
+                <div class="stat-value" style="color:var(--success);">${approvedCount}</div>
+                <div class="stat-sub">Confirmed time off</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-card-top"><span>Rejected</span>${LeaveApp.icon('fileText', 16)}</div>
+                <div class="stat-value" style="color:var(--danger);">${rejectedCount}</div>
+                <div class="stat-sub">Not approved</div>
+              </div>
+            </div>
+
+            <div>
+              <div class="card-header" style="margin-bottom:0.75rem;">
+                <div>
+                  <div class="card-title">Your ${currentYear} Leave Balances</div>
+                  <div class="card-subtitle">Calculated from your approved and pending requests</div>
+                </div>
+                <a href="/leave/requests.html?new=1" class="btn btn-primary btn-sm">${LeaveApp.icon('plus', 15)}<span>New Request</span></a>
+              </div>
+              <div class="grid-3">${balanceCards || '<div class="card muted">No leave types configured.</div>'}</div>
+            </div>
+
+            <div class="card">
+              <div class="card-header">
+                <div>
+                  <div class="card-title">My Recent Leave Requests</div>
+                  <div class="card-subtitle">Track status updates and edit pending submissions</div>
+                </div>
+                <a href="/leave/requests.html" class="btn btn-outline btn-sm">Manage All</a>
+              </div>
+              ${renderRecentTable(requests.slice(0, 8), false)}
+            </div>
+          `;
+        }
+      } catch (err) {
+        root.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+      }
+
+      function renderRecentTable(items, showEmployee) {
+        if (!items.length) {
+          return `<div class="empty-state"><h3>No leave requests yet</h3><p class="text-sm">New submissions will appear here automatically.</p></div>`;
+        }
+        return `
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  ${showEmployee ? '<th>Employee</th><th>Department</th>' : ''}
+                  <th>Leave Type</th>
+                  <th>Dates</th>
+                  <th>Working Days</th>
+                  <th>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${items
+                  .map((r) => {
+                    const u = r.user_id || {};
+                    const lt = r.leave_type_id || {};
+                    return `
+                      <tr>
+                        ${
+                          showEmployee
+                            ? `<td><strong>${LeaveApp.escapeHtml(u.name || 'Employee')}</strong><div class="text-xs muted">${LeaveApp.escapeHtml(u.email || '')}</div></td>
+                               <td>${LeaveApp.escapeHtml(u.department || '—')}</td>`
+                            : ''
+                        }
+                        <td>${LeaveApp.escapeHtml(lt.name || 'Leave')}</td>
+                        <td>${LeaveApp.formatDate(r.start_date)} &rarr; ${LeaveApp.formatDate(r.end_date)}</td>
+                        <td><strong>${r.total_days}</strong> day(s)</td>
+                        <td>${LeaveApp.statusBadge(r.status)}</td>
+                      </tr>`;
+                  })
+                  .join('')}
+              </tbody>
+            </table>
+          </div>`;
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Leave Requests — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <form class="filters-bar" id="filter-form">
+          <div class="form-group">
+            <label class="form-label" for="f-status">Status</label>
+            <select class="form-control" id="f-status">
+              <option value="">All Statuses</option>
+              <option value="pending">Pending</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="f-type">Leave Type</label>
+            <select class="form-control" id="f-type">
+              <option value="">All Types</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="f-from">From Date</label>
+            <input class="form-control" type="date" id="f-from" />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="f-to">To Date</label>
+            <input class="form-control" type="date" id="f-to" />
+          </div>
+          <div style="display:flex;gap:0.5rem;">
+            <button type="submit" class="btn btn-primary">Filter</button>
+            <button type="button" class="btn btn-outline" id="reset-filters">Reset</button>
+          </div>
+        </form>
+
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <div class="card-title" id="list-title">Leave Requests</div>
+              <div class="card-subtitle" id="list-subtitle">Loading records...</div>
+            </div>
+            <button class="btn btn-gradient btn-sm" id="open-new-btn"></button>
+          </div>
+          <div id="requests-table-root" class="muted">Loading leave requests...</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <!-- Create / Edit Modal -->
+  <div class="modal-backdrop hidden" id="request-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modal-title">Apply for Leave</h3>
+        <button class="btn btn-ghost btn-icon" id="close-request-modal" aria-label="Close"></button>
+      </div>
+      <div id="modal-alert" class="alert hidden"></div>
+      <form id="request-form">
+        <input type="hidden" id="req-id" />
+        <div class="form-group">
+          <label class="form-label" for="req-type">Leave Type *</label>
+          <select class="form-control" id="req-type" required></select>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label" for="req-start">Start Date *</label>
+            <input class="form-control" type="date" id="req-start" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="req-end">End Date *</label>
+            <input class="form-control" type="date" id="req-end" required />
+          </div>
+        </div>
+        <div class="alert alert-info" id="working-days-preview" style="margin-bottom:1rem;">
+          Select start and end dates to calculate working days (weekends excluded).
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="req-reason">Reason * (10–1000 characters)</label>
+          <textarea class="form-control" id="req-reason" minlength="10" maxlength="1000" required placeholder="Describe the reason for your leave request..."></textarea>
+          <div class="form-hint" id="reason-counter">0 / 1000 characters</div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancel-request-modal">Cancel</button>
+          <button type="submit" class="btn btn-gradient" id="save-request-btn">Submit Request</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Detail Modal -->
+  <div class="modal-backdrop hidden" id="detail-modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Leave Request Details</h3>
+        <button class="btn btn-ghost btn-icon" id="close-detail-modal" aria-label="Close"></button>
+      </div>
+      <div id="detail-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="done-detail-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (async function init() {
+      const user = await LeaveApp.requireAuth();
+      if (!user) return;
+
+      const isAdmin = user.role === 'admin';
+      LeaveApp.renderShell({
+        user,
+        active: 'requests',
+        title: isAdmin ? 'All Leave Requests' : 'My Leave Requests',
+        subtitle: isAdmin
+          ? 'Inspect, filter, or submit leave requests across the organization'
+          : 'Apply for leave, track status, and edit or cancel pending requests'
+      });
+
+      document.getElementById('open-new-btn').innerHTML = `${LeaveApp.icon('plus', 15)}<span>Apply for Leave</span>`;
+      document.getElementById('close-request-modal').innerHTML = LeaveApp.icon('close', 18);
+      document.getElementById('close-detail-modal').innerHTML = LeaveApp.icon('close', 18);
+
+      let leaveTypes = [];
+      let currentItems = [];
+
+      // Load leave types for filter & form
+      try {
+        const res = await LeaveApp.api('GET', '/leave-types');
+        leaveTypes = res?.data?.leave_types || [];
+        const filterSelect = document.getElementById('f-type');
+        const formSelect = document.getElementById('req-type');
+        filterSelect.innerHTML = `<option value="">All Types</option>` + leaveTypes.map((lt) => `<option value="${lt.id}">${LeaveApp.escapeHtml(lt.name)}</option>`).join('');
+        formSelect.innerHTML = leaveTypes.map((lt) => `<option value="${lt.id}">${LeaveApp.escapeHtml(lt.name)} (${lt.days_allowed} days/yr)</option>`).join('');
+      } catch (err) {
+        LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+      }
+
+      const today = LeaveApp.todayIso();
+      document.getElementById('req-start').min = today;
+      document.getElementById('req-end').min = today;
+
+      function updateWorkingDaysPreview() {
+        const s = document.getElementById('req-start').value;
+        const e = document.getElementById('req-end').value;
+        const box = document.getElementById('working-days-preview');
+        if (!s || !e) {
+          box.className = 'alert alert-info';
+          box.textContent = 'Select start and end dates to calculate working days (weekends excluded).';
+          return;
+        }
+        if (s > e) {
+          box.className = 'alert alert-error';
+          box.textContent = 'End date must be on or after start date.';
+          return;
+        }
+        const days = LeaveApp.calculateWorkingDays(s, e);
+        if (days === 0) {
+          box.className = 'alert alert-warning';
+          box.textContent = 'Selected range contains 0 working days (weekends only).';
+        } else {
+          box.className = 'alert alert-success';
+          box.textContent = `Calculated Duration: ${days} working day(s) (excluding Sat & Sun).`;
+        }
+      }
+
+      document.getElementById('req-start').addEventListener('change', updateWorkingDaysPreview);
+      document.getElementById('req-end').addEventListener('change', updateWorkingDaysPreview);
+      document.getElementById('req-reason').addEventListener('input', (e) => {
+        document.getElementById('reason-counter').textContent = `${e.target.value.length} / 1000 characters`;
+      });
+
+      const reqModal = document.getElementById('request-modal');
+      const detailModal = document.getElementById('detail-modal');
+      const modalAlert = document.getElementById('modal-alert');
+
+      function openCreateModal() {
+        modalAlert.className = 'alert hidden';
+        document.getElementById('modal-title').textContent = 'Apply for Leave';
+        document.getElementById('save-request-btn').textContent = 'Submit Request';
+        document.getElementById('req-id').value = '';
+        document.getElementById('req-start').value = today;
+        document.getElementById('req-end').value = today;
+        document.getElementById('req-reason').value = '';
+        document.getElementById('reason-counter').textContent = '0 / 1000 characters';
+        updateWorkingDaysPreview();
+        reqModal.classList.remove('hidden');
+      }
+
+      function openEditModal(item) {
+        modalAlert.className = 'alert hidden';
+        document.getElementById('modal-title').textContent = 'Edit Pending Leave Request';
+        document.getElementById('save-request-btn').textContent = 'Save Changes';
+        document.getElementById('req-id').value = item._id || item.id;
+        const ltId = typeof item.leave_type_id === 'object' && item.leave_type_id ? item.leave_type_id._id || item.leave_type_id.id : item.leave_type_id;
+        document.getElementById('req-type').value = ltId || '';
+        document.getElementById('req-start').value = LeaveApp.toIsoDate(item.start_date);
+        document.getElementById('req-end').value = LeaveApp.toIsoDate(item.end_date);
+        document.getElementById('req-reason').value = item.reason || '';
+        document.getElementById('reason-counter').textContent = `${(item.reason || '').length} / 1000 characters`;
+        updateWorkingDaysPreview();
+        reqModal.classList.remove('hidden');
+      }
+
+      document.getElementById('open-new-btn').addEventListener('click', openCreateModal);
+      document.getElementById('close-request-modal').addEventListener('click', () => reqModal.classList.add('hidden'));
+      document.getElementById('cancel-request-modal').addEventListener('click', () => reqModal.classList.add('hidden'));
+      document.getElementById('close-detail-modal').addEventListener('click', () => detailModal.classList.add('hidden'));
+      document.getElementById('done-detail-modal').addEventListener('click', () => detailModal.classList.add('hidden'));
+
+      document.getElementById('request-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        modalAlert.className = 'alert hidden';
+        const id = document.getElementById('req-id').value;
+        const payload = {
+          leave_type_id: document.getElementById('req-type').value,
+          start_date: document.getElementById('req-start').value,
+          end_date: document.getElementById('req-end').value,
+          reason: document.getElementById('req-reason').value.trim()
+        };
+
+        const btn = document.getElementById('save-request-btn');
+        btn.disabled = true;
+        try {
+          if (id) {
+            await LeaveApp.api('PUT', `/leave-requests/${id}`, payload);
+            LeaveApp.toast('Leave request updated successfully.', 'success');
+          } else {
+            const res = await LeaveApp.api('POST', '/leave-requests', payload);
+            const rem = res?.data?.remaining_balance;
+            LeaveApp.toast(
+              rem !== undefined ? `Leave request submitted! Remaining balance: ${rem} day(s).` : 'Leave request submitted!',
+              'success'
+            );
+          }
+          reqModal.classList.add('hidden');
+          await loadRequests();
+        } catch (err) {
+          modalAlert.textContent = LeaveApp.extractErrorText(err);
+          modalAlert.className = 'alert alert-error';
+        } finally {
+          btn.disabled = false;
+        }
+      });
+
+      async function openDetail(id) {
+        const body = document.getElementById('detail-body');
+        body.innerHTML = '<div class="muted">Loading details...</div>';
+        detailModal.classList.remove('hidden');
+        try {
+          const res = await LeaveApp.api('GET', `/leave-requests/${id}`);
+          const r = res.data.leave_request;
+          const u = r.user_id || {};
+          const lt = r.leave_type_id || {};
+          const app = r.approved_by || null;
+          body.innerHTML = `
+            <div style="display:grid;gap:0.7rem;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <strong>${LeaveApp.escapeHtml(lt.name || 'Leave')}</strong>
+                ${LeaveApp.statusBadge(r.status)}
+              </div>
+              <div class="text-sm"><span class="muted">Employee:</span> <strong>${LeaveApp.escapeHtml(u.name || '—')}</strong> (${LeaveApp.escapeHtml(u.email || '—')})</div>
+              <div class="text-sm"><span class="muted">Department:</span> ${LeaveApp.escapeHtml(u.department || 'N/A')}</div>
+              <div class="text-sm"><span class="muted">Period:</span> ${LeaveApp.formatDate(r.start_date)} &rarr; ${LeaveApp.formatDate(r.end_date)} (<strong>${r.total_days} working day(s)</strong>)</div>
+              <div style="padding:0.85rem;border-radius:var(--radius-md);background:var(--bg-subtle);border:1px solid var(--border);">
+                <div class="text-xs muted" style="margin-bottom:0.25rem;">REASON</div>
+                <div class="text-sm">${LeaveApp.escapeHtml(r.reason)}</div>
+              </div>
+              ${
+                app
+                  ? `<div class="text-sm"><span class="muted">Processed By:</span> ${LeaveApp.escapeHtml(app.name || 'Admin')} on ${LeaveApp.formatDate(r.approved_at)}</div>`
+                  : ''
+              }
+              ${
+                r.rejection_reason
+                  ? `<div class="alert alert-error" style="margin-bottom:0;"><strong>Rejection Reason:</strong> ${LeaveApp.escapeHtml(r.rejection_reason)}</div>`
+                  : ''
+              }
+            </div>
+          `;
+        } catch (err) {
+          body.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+        }
+      }
+
+      async function deleteRequest(id) {
+        if (!confirm('Delete this pending leave request? This cannot be undone.')) return;
+        try {
+          await LeaveApp.api('DELETE', `/leave-requests/${id}`);
+          LeaveApp.toast('Leave request deleted.', 'success');
+          await loadRequests();
+        } catch (err) {
+          LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+        }
+      }
+
+      async function loadRequests() {
+        const root = document.getElementById('requests-table-root');
+        const params = new URLSearchParams();
+        const status = document.getElementById('f-status').value;
+        const type = document.getElementById('f-type').value;
+        const from = document.getElementById('f-from').value;
+        const to = document.getElementById('f-to').value;
+        if (status) params.set('status', status);
+        if (type) params.set('leave_type_id', type);
+        if (from) params.set('from_date', from);
+        if (to) params.set('to_date', to);
+
+        root.innerHTML = '<div class="muted">Loading leave requests...</div>';
+        try {
+          const qs = params.toString() ? `?${params.toString()}` : '';
+          const res = await LeaveApp.api('GET', `/leave-requests${qs}`);
+          currentItems = res?.data?.leave_requests || [];
+          document.getElementById('list-subtitle').textContent = `${currentItems.length} leave request(s) found`;
+
+          if (!currentItems.length) {
+            root.innerHTML = `<div class="empty-state"><h3>No matching leave requests</h3><p class="text-sm">Adjust filters or click "Apply for Leave" to create one.</p></div>`;
+            return;
+          }
+
+          root.innerHTML = `
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    ${isAdmin ? '<th>Employee</th>' : ''}
+                    <th>Leave Type</th>
+                    <th>Dates</th>
+                    <th>Days</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  ${currentItems
+                    .map((r) => {
+                      const id = r._id || r.id;
+                      const u = r.user_id || {};
+                      const lt = r.leave_type_id || {};
+                      const isPending = r.status === 'pending';
+                      return `
+                        <tr>
+                          ${
+                            isAdmin
+                              ? `<td><strong>${LeaveApp.escapeHtml(u.name || 'Employee')}</strong><div class="text-xs muted">${LeaveApp.escapeHtml(u.department || 'N/A')}</div></td>`
+                              : ''
+                          }
+                          <td>${LeaveApp.escapeHtml(lt.name || 'Leave')}</td>
+                          <td>${LeaveApp.formatDate(r.start_date)} &rarr; ${LeaveApp.formatDate(r.end_date)}</td>
+                          <td><strong>${r.total_days}</strong></td>
+                          <td>${LeaveApp.statusBadge(r.status)}</td>
+                          <td>
+                            <div style="display:flex;gap:0.35rem;flex-wrap:wrap;">
+                              <button class="btn btn-outline btn-sm" data-view="${id}">View</button>
+                              ${isPending ? `<button class="btn btn-secondary btn-sm" data-edit="${id}">Edit</button>` : ''}
+                              ${isPending ? `<button class="btn btn-danger btn-sm" data-del="${id}">Delete</button>` : ''}
+                            </div>
+                          </td>
+                        </tr>`;
+                    })
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          `;
+
+          root.querySelectorAll('[data-view]').forEach((btn) =>
+            btn.addEventListener('click', () => openDetail(btn.getAttribute('data-view')))
+          );
+          root.querySelectorAll('[data-edit]').forEach((btn) =>
+            btn.addEventListener('click', () => {
+              const found = currentItems.find((x) => String(x._id || x.id) === btn.getAttribute('data-edit'));
+              if (found) openEditModal(found);
+            })
+          );
+          root.querySelectorAll('[data-del]').forEach((btn) =>
+            btn.addEventListener('click', () => deleteRequest(btn.getAttribute('data-del')))
+          );
+        } catch (err) {
+          root.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+        }
+      }
+
+      document.getElementById('filter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadRequests();
+      });
+      document.getElementById('reset-filters').addEventListener('click', () => {
+        document.getElementById('filter-form').reset();
+        loadRequests();
+      });
+
+      await loadRequests();
+      if (new URLSearchParams(window.location.search).get('new') === '1') {
+        openCreateModal();
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reports &amp; Analytics — LeaveFlow</title>
+  <link rel="stylesheet" href="/leave/css/leave.css" />
+  <script src="/leave/js/leave-core.js"></script>
+</head>
+<body>
+  <div class="sidebar-overlay" id="sidebar-overlay"></div>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+    <div class="main-area">
+      <header class="topbar" id="app-topbar"></header>
+      <main class="page-content">
+        <!-- Global Year / Export Toolbar -->
+        <div class="filters-bar">
+          <div class="form-group" style="max-width:140px;">
+            <label class="form-label" for="r-year">Year</label>
+            <input class="form-control" type="number" id="r-year" min="2020" max="2035" />
+          </div>
+          <div class="form-group" style="max-width:160px;">
+            <label class="form-label" for="r-month">Month (Monthly / Dept)</label>
+            <select class="form-control" id="r-month">
+              <option value="1">January</option>
+              <option value="2">February</option>
+              <option value="3">March</option>
+              <option value="4">April</option>
+              <option value="5">May</option>
+              <option value="6">June</option>
+              <option value="7">July</option>
+              <option value="8">August</option>
+              <option value="9">September</option>
+              <option value="10">October</option>
+              <option value="11">November</option>
+              <option value="12">December</option>
+            </select>
+          </div>
+          <div class="form-group" style="max-width:160px;">
+            <label class="form-label" for="csv-status">CSV Status Filter</label>
+            <select class="form-control" id="csv-status">
+              <option value="">All Statuses</option>
+              <option value="approved">Approved</option>
+              <option value="pending">Pending</option>
+              <option value="rejected">Rejected</option>
+            </select>
+          </div>
+          <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+            <button class="btn btn-primary" id="reload-tab-btn">Apply Period</button>
+            <button class="btn btn-gradient" id="export-csv-btn"></button>
+          </div>
+        </div>
+
+        <!-- Tabs -->
+        <div class="tabs" id="report-tabs">
+          <button class="tab-btn active" data-tab="monthly">Monthly Report</button>
+          <button class="tab-btn" data-tab="balances">Leave Balances</button>
+          <button class="tab-btn" data-tab="departments">Department Analytics</button>
+          <button class="tab-btn" data-tab="trends">Trends &amp; YoY Comparison</button>
+          <button class="tab-btn" data-tab="patterns">Attendance Patterns</button>
+          <button class="tab-btn" data-tab="search">Advanced Search</button>
+        </div>
+
+        <div id="tab-content">
+          <div class="card muted">Loading report...</div>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    (async function init() {
+      const user = await LeaveApp.requireAuth({ adminOnly: true });
+      if (!user) return;
+
+      LeaveApp.renderShell({
+        user,
+        active: 'reports',
+        title: 'Reports & Analytics',
+        subtitle: 'Monthly summaries, balance matrices, department insights, trends, search, and CSV export'
+      });
+
+      document.getElementById('export-csv-btn').innerHTML = `${LeaveApp.icon('download', 15)}<span>Export CSV</span>`;
+
+      const now = new Date();
+      document.getElementById('r-year').value = String(now.getUTCFullYear());
+      document.getElementById('r-month').value = String(now.getUTCMonth() + 1);
+
+      let activeTab = 'monthly';
+      let leaveTypes = [];
+      let searchPage = 1;
+
+      try {
+        const res = await LeaveApp.api('GET', '/leave-types');
+        leaveTypes = res?.data?.leave_types || [];
+      } catch {
+        leaveTypes = [];
+      }
+
+      // CSV Export
+      document.getElementById('export-csv-btn').addEventListener('click', async () => {
+        const year = document.getElementById('r-year').value || now.getUTCFullYear();
+        const status = document.getElementById('csv-status').value;
+        const qs = new URLSearchParams({ year: String(year) });
+        if (status) qs.set('status', status);
+        try {
+          const res = await LeaveApp.api('GET', `/reports/export-csv?${qs.toString()}`);
+          const d = res.data;
+          const blob = new Blob([d.csv_content], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = d.filename || `leave_requests_${year}.csv`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          URL.revokeObjectURL(url);
+          LeaveApp.toast(`Exported ${d.total_records} record(s) to ${a.download}`, 'success');
+        } catch (err) {
+          LeaveApp.toast(LeaveApp.extractErrorText(err), 'error');
+        }
+      });
+
+      // Tab switcher
+      document.querySelectorAll('#report-tabs .tab-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#report-tabs .tab-btn').forEach((b) => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeTab = btn.getAttribute('data-tab');
+          loadActiveTab();
+        });
+      });
+      document.getElementById('reload-tab-btn').addEventListener('click', () => loadActiveTab());
+
+      async function loadActiveTab() {
+        const year = Number(document.getElementById('r-year').value || now.getUTCFullYear());
+        const month = Number(document.getElementById('r-month').value || now.getUTCMonth() + 1);
+        const root = document.getElementById('tab-content');
+        root.innerHTML = '<div class="card muted">Loading analytics...</div>';
+
+        try {
+          if (activeTab === 'monthly') await renderMonthly(root, year, month);
+          else if (activeTab === 'balances') await renderBalances(root, year);
+          else if (activeTab === 'departments') await renderDepartments(root, year, month);
+          else if (activeTab === 'trends') await renderTrends(root, year);
+          else if (activeTab === 'patterns') await renderPatterns(root, year);
+          else if (activeTab === 'search') await renderSearch(root);
+        } catch (err) {
+          root.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+        }
+      }
+
+      async function renderMonthly(root, year, month) {
+        const res = await LeaveApp.api('GET', `/admin/reports/monthly?year=${year}&month=${month}`);
+        const d = res.data;
+        const s = d.summary;
+
+        root.innerHTML = `
+          <div class="stats-grid" style="margin-bottom:1.25rem;">
+            <div class="stat-card"><div class="stat-card-top"><span>Period</span></div><div class="stat-value" style="font-size:1.35rem;">${LeaveApp.escapeHtml(d.period.month_name)}</div><div class="stat-sub">Monthly snapshot</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Total Requests</span></div><div class="stat-value">${s.total_requests}</div><div class="stat-sub">${s.total_days_requested} days requested</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Approved</span></div><div class="stat-value" style="color:var(--success);">${s.approved}</div><div class="stat-sub">${s.total_days_approved} days approved</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Pending / Rejected</span></div><div class="stat-value">${s.pending} / ${s.rejected}</div><div class="stat-sub">Queue &amp; declined</div></div>
+          </div>
+
+          <div class="grid-2" style="margin-bottom:1.25rem;">
+            <div class="card">
+              <div class="card-title" style="margin-bottom:0.85rem;">By Leave Type</div>
+              ${
+                (d.by_leave_type || []).length
+                  ? d.by_leave_type
+                      .map(
+                        (item) => `
+                      <div style="margin-bottom:0.75rem;">
+                        <div style="display:flex;justify-content:space-between;" class="text-sm">
+                          <strong>${LeaveApp.escapeHtml(item.leave_type)}</strong>
+                          <span class="muted">${item.count} req · ${item.total_days} days</span>
+                        </div>
+                        <div class="progress-track" style="margin-top:0.3rem;"><div class="progress-fill" style="width:${s.total_requests > 0 ? Math.round((item.count / s.total_requests) * 100) : 0}%"></div></div>
+                      </div>`
+                      )
+                      .join('')
+                  : '<div class="muted text-sm">No data for this month.</div>'
+              }
+            </div>
+            <div class="card">
+              <div class="card-title" style="margin-bottom:0.85rem;">By Department</div>
+              ${
+                (d.by_department || []).length
+                  ? d.by_department
+                      .map(
+                        (item) => `
+                      <div style="margin-bottom:0.75rem;">
+                        <div style="display:flex;justify-content:space-between;" class="text-sm">
+                          <strong>${LeaveApp.escapeHtml(item.department)}</strong>
+                          <span class="muted">${item.count} req · ${item.total_days} days</span>
+                        </div>
+                        <div class="progress-track" style="margin-top:0.3rem;"><div class="progress-fill" style="width:${s.total_requests > 0 ? Math.round((item.count / s.total_requests) * 100) : 0}%"></div></div>
+                      </div>`
+                      )
+                      .join('')
+                  : '<div class="muted text-sm">No data for this month.</div>'
+              }
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="margin-bottom:0.85rem;">Requests Starting in ${LeaveApp.escapeHtml(d.period.month_name)} (${(d.requests || []).length})</div>
+            ${
+              (d.requests || []).length
+                ? `<div class="table-wrap"><table><thead><tr><th>Employee</th><th>Dept</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th></tr></thead><tbody>
+                    ${d.requests
+                      .map(
+                        (r) => `
+                      <tr>
+                        <td><strong>${LeaveApp.escapeHtml(r.user_id?.name || 'Employee')}</strong></td>
+                        <td>${LeaveApp.escapeHtml(r.user_id?.department || 'N/A')}</td>
+                        <td>${LeaveApp.escapeHtml(r.leave_type_id?.name || 'Leave')}</td>
+                        <td>${LeaveApp.formatDate(r.start_date)} &rarr; ${LeaveApp.formatDate(r.end_date)}</td>
+                        <td>${r.total_days}</td>
+                        <td>${LeaveApp.statusBadge(r.status)}</td>
+                      </tr>`
+                      )
+                      .join('')}
+                  </tbody></table></div>`
+                : '<div class="empty-state"><h3>No leave requests in this month</h3></div>'
+            }
+          </div>
+        `;
+      }
+
+      async function renderBalances(root, year) {
+        const res = await LeaveApp.api('GET', `/reports/leave-balance-summary?year=${year}`);
+        const employees = res.data.employees || [];
+        root.innerHTML = `
+          <div class="card">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Organization Leave Balance Summary (${year})</div>
+                <div class="card-subtitle">${employees.length} employee(s) tracked</div>
+              </div>
+            </div>
+            ${
+              employees.length
+                ? `<div style="display:flex;flex-direction:column;gap:1rem;">
+                    ${employees
+                      .map(
+                        (emp) => `
+                      <div style="border:1px solid var(--border);border-radius:var(--radius-md);padding:1rem;">
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.65rem;">
+                          <strong>${LeaveApp.escapeHtml(emp.employee_name)}</strong>
+                          <span class="badge badge-info">${LeaveApp.escapeHtml(emp.department || 'N/A')}</span>
+                        </div>
+                        <div class="table-wrap">
+                          <table>
+                            <thead><tr><th>Leave Type</th><th>Allowed</th><th>Used</th><th>Pending</th><th>Available</th></tr></thead>
+                            <tbody>
+                              ${emp.leave_types
+                                .map(
+                                  (lt) => `
+                                <tr>
+                                  <td>${LeaveApp.escapeHtml(lt.leave_type)}</td>
+                                  <td>${lt.allowed}</td>
+                                  <td>${lt.used}</td>
+                                  <td>${lt.pending}</td>
+                                  <td><strong style="color:${lt.available > 0 ? 'var(--success)' : 'var(--danger)'};">${lt.available}</strong></td>
+                                </tr>`
+                                )
+                                .join('')}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>`
+                      )
+                      .join('')}
+                  </div>`
+                : '<div class="empty-state"><h3>No employees found</h3></div>'
+            }
+          </div>
+        `;
+      }
+
+      async function renderDepartments(root, year, month) {
+        const [fullYearRes, monthRes] = await Promise.all([
+          LeaveApp.api('GET', `/reports/department-analytics?year=${year}`),
+          LeaveApp.api('GET', `/reports/department-analytics?year=${year}&month=${month}`)
+        ]);
+        const renderDeptTable = (title, items) => `
+          <div class="card" style="margin-bottom:1.25rem;">
+            <div class="card-title" style="margin-bottom:0.85rem;">${LeaveApp.escapeHtml(title)}</div>
+            ${
+              items.length
+                ? `<div class="table-wrap"><table>
+                    <thead><tr><th>Department</th><th>Total Req</th><th>Approved</th><th>Pending</th><th>Rejected</th><th>Approved Days</th><th>Avg Days/Req</th><th>Top Leave Type</th></tr></thead>
+                    <tbody>
+                      ${items
+                        .map(
+                          (d) => `
+                        <tr>
+                          <td><strong>${LeaveApp.escapeHtml(d.department)}</strong></td>
+                          <td>${d.total_requests}</td>
+                          <td style="color:var(--success);font-weight:600;">${d.approved}</td>
+                          <td style="color:var(--warning);font-weight:600;">${d.pending}</td>
+                          <td style="color:var(--danger);font-weight:600;">${d.rejected}</td>
+                          <td><strong>${d.total_days_approved}</strong></td>
+                          <td>${d.average_days_per_request}</td>
+                          <td><span class="badge badge-info">${LeaveApp.escapeHtml(d.most_common_leave_type)}</span></td>
+                        </tr>`
+                        )
+                        .join('')}
+                    </tbody>
+                  </table></div>`
+                : '<div class="empty-state"><h3>No department leave activity in this period</h3></div>'
+            }
+          </div>`;
+
+        root.innerHTML =
+          renderDeptTable(`Department Analytics — Full Year ${year}`, fullYearRes.data.departments || []) +
+          renderDeptTable(`Department Analytics — ${monthRes.data.period.month} ${year}`, monthRes.data.departments || []);
+      }
+
+      async function renderTrends(root, year) {
+        const [trendsRes, yoyRes] = await Promise.all([
+          LeaveApp.api('GET', `/reports/leave-trends?year=${year}`),
+          LeaveApp.api('GET', `/reports/year-comparison?current_year=${year}&previous_year=${year - 1}`)
+        ]);
+        const t = trendsRes.data;
+        const yoy = yoyRes.data;
+        const maxReq = Math.max(1, ...t.monthly_trends.map((m) => m.total_requests));
+        const cur = yoy.comparison[0];
+        const prev = yoy.comparison[1];
+        const ch = yoy.changes;
+
+        root.innerHTML = `
+          <div class="stats-grid" style="margin-bottom:1.25rem;">
+            <div class="stat-card"><div class="stat-card-top"><span>Annual Requests (${year})</span></div><div class="stat-value">${t.insights.total_annual_requests}</div><div class="stat-sub">YoY: ${ch.requests_change >= 0 ? '+' : ''}${ch.requests_change} (${ch.requests_change_percentage}%)</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Approved Days (${year})</span></div><div class="stat-value">${t.insights.total_annual_days}</div><div class="stat-sub">YoY: ${ch.days_change >= 0 ? '+' : ''}${ch.days_change} days</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Peak Month</span></div><div class="stat-value" style="font-size:1.35rem;">${LeaveApp.escapeHtml(t.insights.peak_month)}</div><div class="stat-sub">${t.insights.peak_month_requests} request(s)</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Approval Rate (${year})</span></div><div class="stat-value">${cur.approval_rate}%</div><div class="stat-sub">vs ${prev.approval_rate}% in ${prev.year} (${ch.approval_rate_change >= 0 ? '+' : ''}${ch.approval_rate_change}%)</div></div>
+          </div>
+
+          <div class="card" style="margin-bottom:1.25rem;">
+            <div class="card-header">
+              <div>
+                <div class="card-title">Monthly Leave Volume (${year})</div>
+                <div class="card-subtitle">Total leave requests per month</div>
+              </div>
+            </div>
+            <div class="bar-chart">
+              ${t.monthly_trends
+                .map((m) => {
+                  const h = Math.max(4, Math.round((m.total_requests / maxReq) * 165));
+                  return `
+                    <div class="bar-col" title="${LeaveApp.escapeHtml(m.month)}: ${m.total_requests} req (${m.total_days} approved days)">
+                      <span class="bar-val">${m.total_requests}</span>
+                      <div class="bar-stick" style="height:${h}px;"></div>
+                      <span class="bar-lbl">${LeaveApp.escapeHtml(m.month.slice(0, 3))}</span>
+                    </div>`;
+                })
+                .join('')}
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="margin-bottom:0.85rem;">Year-over-Year Comparison (${cur.year} vs ${prev.year})</div>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Year</th><th>Total Requests</th><th>Approved</th><th>Rejected</th><th>Pending</th><th>Approved Days</th><th>Approval Rate</th></tr></thead>
+                <tbody>
+                  ${yoy.comparison
+                    .map(
+                      (row) => `
+                    <tr>
+                      <td><strong>${row.year}</strong></td>
+                      <td>${row.total_requests}</td>
+                      <td>${row.approved}</td>
+                      <td>${row.rejected}</td>
+                      <td>${row.pending}</td>
+                      <td><strong>${row.total_days_approved}</strong></td>
+                      <td>${row.approval_rate}%</td>
+                    </tr>`
+                    )
+                    .join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        `;
+      }
+
+      async function renderPatterns(root, year) {
+        const res = await LeaveApp.api('GET', `/reports/attendance-patterns?year=${year}`);
+        const d = res.data;
+        const patterns = d.patterns || [];
+
+        const patternBadge = (p) => {
+          const cls = p === 'High Frequency' ? 'badge-rejected' : p === 'Moderate' ? 'badge-pending' : 'badge-approved';
+          return `<span class="badge ${cls}">${LeaveApp.escapeHtml(p)}</span>`;
+        };
+
+        root.innerHTML = `
+          <div class="stats-grid" style="margin-bottom:1.25rem;">
+            <div class="stat-card"><div class="stat-card-top"><span>Employees Analyzed</span></div><div class="stat-value">${d.summary.total_employees}</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>High Frequency Users</span></div><div class="stat-value" style="color:var(--danger);">${d.summary.high_frequency_users}</div><div class="stat-sub">5+ requests or 20+ days</div></div>
+            <div class="stat-card"><div class="stat-card-top"><span>Avg Days / Employee</span></div><div class="stat-value">${d.summary.average_days_per_employee}</div><div class="stat-sub">Year ${year}</div></div>
+          </div>
+          <div class="card">
+            <div class="card-title" style="margin-bottom:0.85rem;">Employee Attendance Patterns (${year})</div>
+            ${
+              patterns.length
+                ? `<div class="table-wrap"><table>
+                    <thead><tr><th>Employee</th><th>Dept</th><th>Approved Days</th><th>Frequency</th><th>Most Common Type</th><th>Avg Gap (Days)</th><th>Pattern</th></tr></thead>
+                    <tbody>
+                      ${patterns
+                        .map(
+                          (p) => `
+                        <tr>
+                          <td><strong>${LeaveApp.escapeHtml(p.employee_name)}</strong></td>
+                          <td>${LeaveApp.escapeHtml(p.department || 'N/A')}</td>
+                          <td><strong>${p.total_leave_days}</strong></td>
+                          <td>${p.leave_frequency}</td>
+                          <td>${LeaveApp.escapeHtml(p.most_common_leave_type)}</td>
+                          <td>${p.average_days_between_leaves}</td>
+                          <td>${patternBadge(p.pattern)}</td>
+                        </tr>`
+                        )
+                        .join('')}
+                    </tbody>
+                  </table></div>`
+                : '<div class="empty-state"><h3>No pattern data available</h3></div>'
+            }
+          </div>
+        `;
+      }
+
+      async function renderSearch(root) {
+        root.innerHTML = `
+          <form class="filters-bar" id="adv-search-form" style="margin-bottom:1.25rem;">
+            <div class="form-group">
+              <label class="form-label" for="s-name">Employee Name</label>
+              <input class="form-control" type="text" id="s-name" placeholder="e.g. Kasun" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="s-dept">Department</label>
+              <input class="form-control" type="text" id="s-dept" placeholder="e.g. IT, HR" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="s-status">Status</label>
+              <select class="form-control" id="s-status">
+                <option value="">All</option>
+                <option value="pending">Pending</option>
+                <option value="approved">Approved</option>
+                <option value="rejected">Rejected</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="s-type">Leave Type</label>
+              <select class="form-control" id="s-type">
+                <option value="">All</option>
+                ${leaveTypes.map((lt) => `<option value="${lt.id}">${LeaveApp.escapeHtml(lt.name)}</option>`).join('')}
+              </select>
+            </div>
+            <div class="form-group" style="max-width:110px;">
+              <label class="form-label" for="s-min">Min Days</label>
+              <input class="form-control" type="number" id="s-min" min="1" />
+            </div>
+            <div class="form-group" style="max-width:110px;">
+              <label class="form-label" for="s-max">Max Days</label>
+              <input class="form-control" type="number" id="s-max" min="1" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="s-sort">Sort By</label>
+              <select class="form-control" id="s-sort">
+                <option value="created_at">Created Date</option>
+                <option value="start_date">Start Date</option>
+                <option value="total_days">Total Days</option>
+                <option value="status">Status</option>
+              </select>
+            </div>
+            <div style="display:flex;gap:0.45rem;">
+              <button type="submit" class="btn btn-primary">Search</button>
+              <button type="button" class="btn btn-outline" id="s-reset">Reset</button>
+            </div>
+          </form>
+          <div class="card" id="adv-search-results"><div class="muted">Loading search results...</div></div>
+        `;
+
+        async function runSearch(page) {
+          searchPage = page;
+          const qs = new URLSearchParams({ page: String(page), per_page: '10', sort_by: document.getElementById('s-sort').value, sort_order: 'desc' });
+          const add = (id, key) => {
+            const v = document.getElementById(id).value.trim();
+            if (v) qs.set(key, v);
+          };
+          add('s-name', 'employee_name');
+          add('s-dept', 'department');
+          add('s-status', 'status');
+          add('s-type', 'leave_type_id');
+          add('s-min', 'min_days');
+          add('s-max', 'max_days');
+
+          const box = document.getElementById('adv-search-results');
+          box.innerHTML = '<div class="muted">Searching...</div>';
+          try {
+            const res = await LeaveApp.api('GET', `/reports/advanced-search?${qs.toString()}`);
+            const items = res.data.leave_requests || [];
+            const pg = res.data.pagination;
+
+            if (!items.length) {
+              box.innerHTML = `<div class="empty-state"><h3>No matching leave requests</h3><p class="text-sm">Try broadening your search criteria.</p></div>`;
+              return;
+            }
+
+            box.innerHTML = `
+              <div class="table-wrap">
+                <table>
+                  <thead><tr><th>Employee</th><th>Dept</th><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th>Approver</th></tr></thead>
+                  <tbody>
+                    ${items
+                      .map(
+                        (r) => `
+                      <tr>
+                        <td><strong>${LeaveApp.escapeHtml(r.user_id?.name || 'Employee')}</strong><div class="text-xs muted">${LeaveApp.escapeHtml(r.user_id?.email || '')}</div></td>
+                        <td>${LeaveApp.escapeHtml(r.user_id?.department || 'N/A')}</td>
+                        <td>${LeaveApp.escapeHtml(r.leave_type_id?.name || 'Leave')}</td>
+                        <td>${LeaveApp.formatDate(r.start_date)} &rarr; ${LeaveApp.formatDate(r.end_date)}</td>
+                        <td><strong>${r.total_days}</strong></td>
+                        <td>${LeaveApp.statusBadge(r.status)}</td>
+                        <td>${LeaveApp.escapeHtml(r.approved_by?.name || '—')}</td>
+                      </tr>`
+                      )
+                      .join('')}
+                  </tbody>
+                </table>
+              </div>
+              <div class="pagination">
+                <div class="text-sm muted">Showing ${pg.from || 0}–${pg.to || 0} of ${pg.total} record(s) (Page ${pg.current_page} / ${pg.last_page})</div>
+                <div style="display:flex;gap:0.45rem;">
+                  <button class="btn btn-outline btn-sm" id="pg-prev" ${pg.current_page <= 1 ? 'disabled' : ''}>Previous</button>
+                  <button class="btn btn-outline btn-sm" id="pg-next" ${pg.current_page >= pg.last_page ? 'disabled' : ''}>Next</button>
+                </div>
+              </div>
+            `;
+            document.getElementById('pg-prev')?.addEventListener('click', () => runSearch(pg.current_page - 1));
+            document.getElementById('pg-next')?.addEventListener('click', () => runSearch(pg.current_page + 1));
+          } catch (err) {
+            box.innerHTML = `<div class="alert alert-error">${LeaveApp.escapeHtml(LeaveApp.extractErrorText(err))}</div>`;
+          }
+        }
+
+        document.getElementById('adv-search-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          runSearch(1);
+        });
+        document.getElementById('s-reset').addEventListener('click', () => {
+          document.getElementById('adv-search-form').reset();
+          runSearch(1);
+        });
+
+        await runSearch(1);
+      }
+
+      await loadActiveTab();
+    })();
+  </script>
+</body>
+</html>
