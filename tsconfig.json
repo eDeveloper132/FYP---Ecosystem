@@ -49,6 +49,7 @@
     "helpers/**/*.ts",
     "middlewares/**/*.ts",
     "models/*.ts",
+    "models/inventory/**/*.ts",
     "models/leave/**/*.ts",
     "models/procurement/**/*.ts",
     "models/saasify/**/*.ts",
@@ -56,7 +57,6 @@
     "types/**/*.ts"
   ],
   "exclude": [
-    "node_modules",
-    "Inventory_management_system"
+    "node_modules"
   ]
 }

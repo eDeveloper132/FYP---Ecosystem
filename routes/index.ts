@@ -14,13 +14,14 @@ import saasifyProfileRoutes from './saasify/profile.routes.js';
 import saasifyProtectedRoutes from './saasify/protected.routes.js';
 import leaveRoutes from './leave/index.js';
 import procurementRoutes from './procurement/index.js';
+import inventoryRoutes from './inventory/index.js';
 
 const router = Router();
 
 router.get('/health', (_req, res) => {
   res.status(200).json({
     status: 'ok',
-    services: ['MedicPOS', 'SaaSify', 'EmployeeLeaveAPI', 'ProcurementAPI'],
+    services: ['MedicPOS', 'SaaSify', 'EmployeeLeaveAPI', 'ProcurementAPI', 'InventoryAPI'],
     database: mongoose.connection.readyState === 1 ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString()
   });
@@ -49,5 +50,9 @@ router.use('/leave', leaveRoutes);
 
 // Procurement System API routes (/api/procurement/*)
 router.use('/procurement', procurementRoutes);
+
+// Inventory Management System API routes (/api/inventory/* + legacy /api/v1/*)
+router.use('/inventory', inventoryRoutes);
+router.use('/v1', inventoryRoutes);
 
 export default router;
