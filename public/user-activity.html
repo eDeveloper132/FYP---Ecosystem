@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Activity Monitor — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> User Activity Monitor</h1>
+          <p class="screen-subtitle">Monitor all user activities and system events</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-danger-outline" id="btn-clear" disabled>
+            <span id="clear-icon"></span>
+            <span>Clear All</span>
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-refresh">
+            <span id="refresh-icon"></span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <!-- Filters -->
+      <section class="glass-card">
+        <div class="filters-row">
+          <div class="form-group">
+            <label class="form-label" for="search-logs">Search</label>
+            <div class="search-input-wrapper">
+              <span class="search-icon" id="search-icon"></span>
+              <input type="text" id="search-logs" class="form-input" placeholder="Search by username, name, description..." />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="action-filter">Action</label>
+            <select id="action-filter" class="form-select">
+              <option value="ALL">All Actions</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="user-filter">User</label>
+            <select id="user-filter" class="form-select">
+              <option value="ALL">All Users</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Activity Logs Table -->
+      <section class="glass-card" style="padding: 0; overflow: hidden;">
+        <div id="logs-table-wrap">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p class="empty-message">Loading activity logs...</p>
+          </div>
+        </div>
+        <div class="table-footer" id="logs-count">Showing 0 of 0 activity logs</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('user-activity');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('user-activity', 26);
+    document.getElementById('clear-icon').innerHTML = MedicPOS.icon('error', 16);
+    document.getElementById('refresh-icon').innerHTML = MedicPOS.icon('refresh', 16);
+    document.getElementById('search-icon').innerHTML = MedicPOS.icon('search', 18);
+
+    let auditLogs = [];
+
+    function actionBadgeClass(action) {
+      const a = (action || '').toUpperCase();
+      if (a.includes('DELETE') || a.includes('CANCEL')) return 'badge-danger';
+      if (a.includes('CREATE') || a.includes('LOGIN')) return 'badge-success';
+      if (a.includes('UPDATE')) return 'badge-warning';
+      return 'badge-primary';
+    }
+
+    function populateFilters() {
+      const actions = [...new Set(auditLogs.map((l) => l.action).filter(Boolean))].sort();
+      const users = [...new Set(auditLogs.map((l) => l.username).filter(Boolean))].sort();
+      document.getElementById('action-filter').innerHTML = '<option value="ALL">All Actions</option>' +
+        actions.map((a) => `<option value="${MedicPOS.escapeHtml(a)}">${MedicPOS.escapeHtml(a)}</option>`).join('');
+      document.getElementById('user-filter').innerHTML = '<option value="ALL">All Users</option>' +
+        users.map((u) => `<option value="${MedicPOS.escapeHtml(u)}">${MedicPOS.escapeHtml(u)}</option>`).join('');
+    }
+
+    function renderLogs() {
+      const q = document.getElementById('search-logs').value.trim().toLowerCase();
+      const act = document.getElementById('action-filter').value;
+      const usr = document.getElementById('user-filter').value;
+
+      const filtered = auditLogs.filter((l) => {
+        const matchAct = act === 'ALL' || l.action === act;
+        const matchUsr = usr === 'ALL' || l.username === usr;
+        const matchQ = !q ||
+          (l.username || '').toLowerCase().includes(q) ||
+          (l.fullName || '').toLowerCase().includes(q) ||
+          (l.description || '').toLowerCase().includes(q) ||
+          (l.entityType || '').toLowerCase().includes(q);
+        return matchAct && matchUsr && matchQ;
+      });
+
+      document.getElementById('btn-clear').disabled = auditLogs.length === 0;
+      document.getElementById('logs-count').textContent = `Showing ${filtered.length} of ${auditLogs.length} activity logs`;
+
+      const wrap = document.getElementById('logs-table-wrap');
+      if (filtered.length === 0) {
+        wrap.innerHTML = `<div class="empty-state"><div class="empty-icon">${MedicPOS.icon('reports', 48)}</div><p>No activity logs found</p></div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="data-table-container" style="border:none; border-radius:0;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>User</th>
+                <th>Role</th>
+                <th>Action</th>
+                <th>Entity</th>
+                <th>Description</th>
+                <th>IP Address</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map((l) => `
+                <tr>
+                  <td style="white-space:nowrap;">${MedicPOS.formatDateTime(l.timestamp)}</td>
+                  <td>
+                    <div><strong>${MedicPOS.escapeHtml(l.username)}</strong></div>
+                    <div class="form-hint">${MedicPOS.escapeHtml(l.fullName || '')}</div>
+                  </td>
+                  <td><span class="badge badge-secondary">${MedicPOS.escapeHtml(l.role || '-')}</span></td>
+                  <td><span class="badge ${actionBadgeClass(l.action)}">${MedicPOS.escapeHtml(l.action)}</span></td>
+                  <td>${MedicPOS.escapeHtml(l.entityType || '-')}</td>
+                  <td>${MedicPOS.escapeHtml(l.description || '-')}</td>
+                  <td class="mono">${MedicPOS.escapeHtml(l.ipAddress || 'N/A')}</td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function loadLogs() {
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        auditLogs = await MedicPOS.api.get('/admin/audit/all') || [];
+      } catch (err) {
+        auditLogs = [];
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to load activity logs from backend');
+      }
+      populateFilters();
+      renderLogs();
+    }
+
+    document.getElementById('btn-clear').addEventListener('click', async () => {
+      if (!confirm('Clear all activity logs? This cannot be undone.')) return;
+      try {
+        await MedicPOS.api.delete('/admin/audit/all');
+        MedicPOS.toast('All activity logs cleared', 'success');
+        loadLogs();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to clear logs', 'error');
+      }
+    });
+
+    document.getElementById('search-logs').addEventListener('input', renderLogs);
+    document.getElementById('action-filter').addEventListener('change', renderLogs);
+    document.getElementById('user-filter').addEventListener('change', renderLogs);
+    document.getElementById('btn-refresh').addEventListener('click', loadLogs);
+    loadLogs();
+  </script>
+</body>
+</html>

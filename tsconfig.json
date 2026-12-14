@@ -10,7 +10,7 @@
     "module": "nodenext",
     "moduleResolution": "nodenext",
     "target": "esnext",
-    "types": [],
+    "types": ["node"],
     // For nodejs:
     // "lib": ["esnext"],
     // "types": ["node"],
@@ -41,5 +41,22 @@
     "noUncheckedSideEffectImports": true,
     "moduleDetection": "force",
     "skipLibCheck": true,
-  }
+  },
+  "include": [
+    "index.ts",
+    "config/**/*.ts",
+    "controllers/**/*.ts",
+    "helpers/**/*.ts",
+    "middlewares/**/*.ts",
+    "models/*.ts",
+    "routes/**/*.ts",
+    "types/**/*.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "employee-leave-management-api",
+    "Inventory_management_system",
+    "Procurement-System-ServerSide",
+    "SaaSify-Dashboard-Subscription-Management"
+  ]
 }

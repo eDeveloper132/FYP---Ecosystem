@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Access Denied — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="unauthorized-screen">
+    <div class="login-background">
+      <div class="bg-orb bg-orb-1"></div>
+      <div class="bg-orb bg-orb-2"></div>
+    </div>
+
+    <div class="unauthorized-card">
+      <div id="unauth-icon" style="color: var(--color-danger); margin-bottom: 1rem;"></div>
+      <h1 style="font-size: 2rem; margin-bottom: 0.5rem;">Access Denied</h1>
+      <p style="font-size: 1rem; margin-bottom: 0.4rem;">
+        You don't have permission to access this page.
+      </p>
+      <p style="font-size: 0.9rem; color: var(--color-text-secondary); margin-bottom: 1.5rem;">
+        Please contact your administrator if you believe this is an error.
+      </p>
+      <div style="display:flex; gap:0.75rem; justify-content:center; flex-wrap:wrap;">
+        <a href="billing.html" class="btn btn-primary" id="btn-go-home">
+          <span id="home-icon"></span>
+          <span>Go to Home</span>
+        </a>
+        <a href="login.html" class="btn btn-secondary">Back to Login</a>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('unauth-icon').innerHTML = MedicPOS.icon('error', 72);
+    document.getElementById('home-icon').innerHTML = MedicPOS.icon('billing', 18);
+  </script>
+</body>
+</html>

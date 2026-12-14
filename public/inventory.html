@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Inventory Management — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> Inventory Management</h1>
+          <p class="screen-subtitle">Monitor expired and low stock batches</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-refresh">
+            <span id="refresh-icon"></span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <!-- Expired Batches -->
+      <section class="glass-card" style="padding: 0; overflow: hidden;">
+        <div class="section-header section-header-danger">
+          <div class="section-header-content">
+            <span id="expired-icon"></span>
+            <div>
+              <h2 class="section-title">Expired Batches</h2>
+              <p class="section-subtitle">Batches that have passed their expiry date</p>
+            </div>
+          </div>
+          <span class="section-count hidden" id="expired-count">0</span>
+        </div>
+        <div style="padding: 1.25rem;" id="expired-body">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p class="empty-message">Loading expired batches...</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Low Stock Batches -->
+      <section class="glass-card" style="padding: 0; overflow: hidden;">
+        <div class="section-header section-header-warning">
+          <div class="section-header-content">
+            <span id="lowstock-icon"></span>
+            <div>
+              <h2 class="section-title">Low Stock Batches</h2>
+              <p class="section-subtitle">Batches with ≤10 units remaining</p>
+            </div>
+          </div>
+          <span class="section-count hidden" id="lowstock-count">0</span>
+        </div>
+        <div style="padding: 1.25rem;" id="lowstock-body">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p class="empty-message">Loading low stock batches...</p>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Stock Update Modal -->
+  <div id="stock-modal" class="modal-overlay hidden">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">Update Stock Quantity</h3>
+        <button type="button" class="btn-close-modal" onclick="closeStockModal()" id="close-stock-icon"></button>
+      </div>
+      <div class="modal-body">
+        <div class="info-grid" style="margin-bottom:1rem;">
+          <div class="info-item"><span class="info-label">Medicine</span><span class="info-value" id="stock-med-name">-</span></div>
+          <div class="info-item"><span class="info-label">Batch</span><span class="info-value" id="stock-batch-num">-</span></div>
+        </div>
+        <form id="stock-form">
+          <div class="form-group">
+            <label class="form-label" for="stock-qty">Available Quantity <span class="required">*</span></label>
+            <input type="number" id="stock-qty" class="form-input" min="0" step="1" required />
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeStockModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Update Stock</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Batch Edit Modal -->
+  <div id="batch-modal" class="modal-overlay hidden">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">Edit Batch</h3>
+        <button type="button" class="btn-close-modal" onclick="closeBatchModal()" id="close-batch-icon"></button>
+      </div>
+      <div class="modal-body">
+        <form id="batch-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="edit-batch-number">Batch Number <span class="required">*</span></label>
+              <input type="text" id="edit-batch-number" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-expiry-date">Expiry Date <span class="required">*</span></label>
+              <input type="date" id="edit-expiry-date" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-purchase-price">Purchase Price (₹) <span class="required">*</span></label>
+              <input type="number" id="edit-purchase-price" class="form-input" step="0.01" min="0" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-selling-price">Selling Price (₹) <span class="required">*</span></label>
+              <input type="number" id="edit-selling-price" class="form-input" step="0.01" min="0" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="edit-qty">Quantity Available <span class="required">*</span></label>
+              <input type="number" id="edit-qty" class="form-input" min="0" step="1" required />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeBatchModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Update Batch</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('inventory');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('inventory', 26);
+    document.getElementById('refresh-icon').innerHTML = MedicPOS.icon('refresh', 16);
+    document.getElementById('expired-icon').innerHTML = MedicPOS.icon('warning', 22);
+    document.getElementById('lowstock-icon').innerHTML = MedicPOS.icon('warning', 22);
+    document.getElementById('close-stock-icon').innerHTML = MedicPOS.icon('error', 18);
+    document.getElementById('close-batch-icon').innerHTML = MedicPOS.icon('error', 18);
+
+    let expiredBatches = [];
+    let lowStockBatches = [];
+    let editingBatch = null;
+
+    function renderBatchTable(batches, containerId, countId, showPrice, emptyTitle, emptyMsg) {
+      const container = document.getElementById(containerId);
+      const countEl = document.getElementById(countId);
+      countEl.textContent = batches.length;
+      countEl.classList.toggle('hidden', batches.length === 0);
+
+      if (batches.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon" style="color:var(--color-success); opacity:0.85;">${MedicPOS.icon('success', 52)}</div>
+            <h3 class="empty-title">${emptyTitle}</h3>
+            <p class="empty-message">${emptyMsg}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Medicine</th>
+                <th>Batch Number</th>
+                <th>Expiry Date</th>
+                <th>Quantity</th>
+                ${showPrice ? '<th>Price</th>' : ''}
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${batches.map((b) => `
+                <tr>
+                  <td><strong>${MedicPOS.escapeHtml(b.medicineName)}</strong></td>
+                  <td class="mono">${MedicPOS.escapeHtml(b.batchNumber)}</td>
+                  <td><span class="badge ${showPrice ? 'badge-warning' : 'badge-danger'}">${MedicPOS.formatDate(b.expiryDate)}</span></td>
+                  <td><span class="badge ${showPrice ? 'badge-warning' : 'badge-secondary'}">${b.quantityAvailable}</span></td>
+                  ${showPrice ? `<td>${MedicPOS.formatCurrency(b.sellingPrice)}</td>` : ''}
+                  <td>
+                    <div class="action-buttons">
+                      <button class="btn btn-sm btn-secondary btn-icon-only" title="Update Stock" onclick='openStockModal(${JSON.stringify(b)})'>${MedicPOS.icon('inventory', 15)}</button>
+                      <button class="btn btn-sm btn-secondary btn-icon-only" title="Edit Batch" onclick='openBatchModal(${JSON.stringify(b)})'>${MedicPOS.icon('medicines', 15)}</button>
+                      <button class="btn btn-sm btn-danger-outline btn-icon-only" title="Delete Batch" onclick="deleteBatch('${b.id}')">${MedicPOS.icon('error', 15)}</button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    window.openStockModal = function (batch) {
+      editingBatch = batch;
+      document.getElementById('stock-med-name').textContent = batch.medicineName || '-';
+      document.getElementById('stock-batch-num').textContent = batch.batchNumber || '-';
+      document.getElementById('stock-qty').value = batch.quantityAvailable ?? 0;
+      document.getElementById('stock-modal').classList.remove('hidden');
+    };
+    window.closeStockModal = () => document.getElementById('stock-modal').classList.add('hidden');
+
+    window.openBatchModal = function (batch) {
+      editingBatch = batch;
+      document.getElementById('edit-batch-number').value = batch.batchNumber || '';
+      document.getElementById('edit-expiry-date').value = (batch.expiryDate || '').slice(0, 10);
+      document.getElementById('edit-purchase-price').value = batch.purchasePrice ?? 0;
+      document.getElementById('edit-selling-price').value = batch.sellingPrice ?? 0;
+      document.getElementById('edit-qty').value = batch.quantityAvailable ?? 0;
+      document.getElementById('batch-modal').classList.remove('hidden');
+    };
+    window.closeBatchModal = () => document.getElementById('batch-modal').classList.add('hidden');
+
+    window.deleteBatch = async function (id) {
+      if (!confirm('Are you sure you want to delete this batch?')) return;
+      try {
+        await MedicPOS.api.delete(`/pharmacist/batches/${id}`);
+        MedicPOS.toast('Batch deleted successfully', 'success');
+        loadAll();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to delete batch', 'error');
+      }
+    };
+
+    document.getElementById('stock-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!editingBatch) return;
+      try {
+        await MedicPOS.api.put(`/pharmacist/batches/${editingBatch.id}/stock`, {
+          quantityAvailable: Number(document.getElementById('stock-qty').value)
+        });
+        MedicPOS.toast('Stock quantity updated', 'success');
+        closeStockModal();
+        loadAll();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to update stock', 'error');
+      }
+    });
+
+    document.getElementById('batch-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!editingBatch) return;
+      try {
+        await MedicPOS.api.put(`/pharmacist/batches/${editingBatch.id}`, {
+          batchNumber: document.getElementById('edit-batch-number').value.trim(),
+          expiryDate: document.getElementById('edit-expiry-date').value,
+          purchasePrice: Number(document.getElementById('edit-purchase-price').value),
+          sellingPrice: Number(document.getElementById('edit-selling-price').value),
+          quantityAvailable: Number(document.getElementById('edit-qty').value)
+        });
+        MedicPOS.toast('Batch updated successfully', 'success');
+        closeBatchModal();
+        loadAll();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to update batch', 'error');
+      }
+    });
+
+    async function loadAll() {
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        const [exp, low] = await Promise.all([
+          MedicPOS.api.get('/pharmacist/batches/expired'),
+          MedicPOS.api.get('/pharmacist/batches/low-stock?threshold=10')
+        ]);
+        expiredBatches = exp || [];
+        lowStockBatches = low || [];
+      } catch (err) {
+        expiredBatches = [];
+        lowStockBatches = [];
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to load inventory from backend');
+      }
+      renderBatchTable(expiredBatches, 'expired-body', 'expired-count', false, 'No expired batches', 'All batches are within expiry date');
+      renderBatchTable(lowStockBatches, 'lowstock-body', 'lowstock-count', true, 'No low stock batches', 'All batches have sufficient stock');
+    }
+
+    document.getElementById('btn-refresh').addEventListener('click', loadAll);
+    loadAll();
+  </script>
+</body>
+</html>

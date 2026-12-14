@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Purchase History — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> Purchase History</h1>
+          <p class="screen-subtitle">View all customer purchases and bill records</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-refresh">
+            <span id="refresh-icon"></span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <!-- Search -->
+      <section class="glass-card">
+        <div class="search-input-wrapper">
+          <span class="search-icon" id="search-icon"></span>
+          <input type="text" id="search-input" class="form-input" placeholder="Search by bill number, customer name, phone, or medicine..." />
+        </div>
+      </section>
+
+      <!-- Summary Cards -->
+      <div class="summary-cards">
+        <div class="summary-card">
+          <div class="card-icon" id="sc-bills-icon"></div>
+          <div class="card-content">
+            <span class="card-label">Total Bills</span>
+            <span class="card-value" id="total-bills">0</span>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="card-icon card-icon-success" id="sc-sales-icon"></div>
+          <div class="card-content">
+            <span class="card-label">Total Sales</span>
+            <span class="card-value" id="total-sales">₹0.00</span>
+          </div>
+        </div>
+        <div class="summary-card">
+          <div class="card-icon" id="sc-items-icon"></div>
+          <div class="card-content">
+            <span class="card-label">Total Items</span>
+            <span class="card-value" id="total-items">0</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Table -->
+      <section class="glass-card" id="history-container">
+        <div class="empty-state">
+          <div class="spinner"></div>
+          <p class="empty-message">Loading purchase history...</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('purchase-history');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('purchase-history', 26);
+    document.getElementById('refresh-icon').innerHTML = MedicPOS.icon('refresh', 16);
+    document.getElementById('search-icon').innerHTML = MedicPOS.icon('search', 18);
+    document.getElementById('sc-bills-icon').innerHTML = MedicPOS.icon('billing', 24);
+    document.getElementById('sc-sales-icon').innerHTML = MedicPOS.icon('cash', 24);
+    document.getElementById('sc-items-icon').innerHTML = MedicPOS.icon('inventory', 24);
+
+    let allBills = [];
+
+    function statusBadgeClass(status) {
+      if (status === 'PAID') return 'badge-success';
+      if (status === 'PARTIALLY_PAID') return 'badge-warning';
+      if (status === 'CANCELLED' || status === 'UNPAID') return 'badge-danger';
+      return 'badge-secondary';
+    }
+
+    function renderTable() {
+      const q = document.getElementById('search-input').value.trim().toLowerCase();
+      const filtered = allBills.filter((b) => {
+        if (!q) return true;
+        const medMatch = (b.items || []).some((i) => (i.medicineName || '').toLowerCase().includes(q));
+        return (
+          (b.billNumber || '').toLowerCase().includes(q) ||
+          (b.customerName || '').toLowerCase().includes(q) ||
+          (b.customerPhone || '').toLowerCase().includes(q) ||
+          medMatch
+        );
+      });
+
+      document.getElementById('total-bills').textContent = filtered.length;
+      document.getElementById('total-sales').textContent = MedicPOS.formatCurrency(
+        filtered.reduce((s, b) => s + Number(b.totalAmount || 0), 0)
+      );
+      document.getElementById('total-items').textContent = filtered.reduce(
+        (s, b) => s + ((b.items || []).reduce((k, i) => k + Number(i.quantity || 0), 0)), 0
+      );
+
+      const container = document.getElementById('history-container');
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">${MedicPOS.icon('billing', 56)}</div>
+            <h3 class="empty-title">${allBills.length === 0 ? 'No purchase history' : 'No results found'}</h3>
+            <p class="empty-message">${allBills.length === 0 ? 'No bills have been created yet' : 'Try adjusting your search term'}</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Bill Number</th>
+                <th>Date & Time</th>
+                <th>Customer</th>
+                <th>Phone</th>
+                <th>Items</th>
+                <th>Subtotal</th>
+                <th>GST</th>
+                <th>Total Amount</th>
+                <th>Payment Status</th>
+                <th>Cashier</th>
+                <th>Receipt</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map((b) => {
+                const items = b.items || [];
+                const preview = items.slice(0, 2).map((i) => `${MedicPOS.escapeHtml(i.medicineName)} (${i.quantity})`).join(', ');
+                const extra = items.length > 2 ? ` +${items.length - 2} more` : '';
+                return `
+                  <tr class="${b.cancelled ? 'row-cancelled' : ''}">
+                    <td class="mono"><strong>${MedicPOS.escapeHtml(b.billNumber)}</strong></td>
+                    <td>${MedicPOS.formatDateTime(b.billDate)}</td>
+                    <td>${MedicPOS.escapeHtml(b.customerName || '-')}</td>
+                    <td>${MedicPOS.escapeHtml(b.customerPhone || '-')}</td>
+                    <td>
+                      <div><strong>${items.length} item(s)</strong></div>
+                      <div class="form-hint">${preview}${extra}</div>
+                    </td>
+                    <td>${MedicPOS.formatCurrency(b.subtotal)}</td>
+                    <td>${MedicPOS.formatCurrency(b.totalGst)}</td>
+                    <td><strong>${MedicPOS.formatCurrency(b.totalAmount)}</strong></td>
+                    <td><span class="badge ${statusBadgeClass(b.paymentStatus)}">${MedicPOS.escapeHtml((b.paymentStatus || 'PAID').replace(/_/g, ' '))}</span></td>
+                    <td>${MedicPOS.escapeHtml(b.cashierName || '-')}</td>
+                    <td><button class="btn btn-sm btn-secondary" onclick="downloadBillPdf('${b.id}', '${MedicPOS.escapeHtml(b.billNumber)}')">PDF</button></td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function loadHistory() {
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        allBills = await MedicPOS.api.get('/cashier/bills') || [];
+      } catch (err) {
+        allBills = [];
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to load purchase history from backend');
+      }
+      renderTable();
+    }
+
+    window.downloadBillPdf = async function (id, billNumber) {
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    };
+
+    document.getElementById('search-input').addEventListener('input', renderTable);
+    document.getElementById('btn-refresh').addEventListener('click', loadHistory);
+    loadHistory();
+  </script>
+</body>
+</html>

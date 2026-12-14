@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="login-screen">
+    <div class="login-background">
+      <div class="bg-orb bg-orb-1"></div>
+      <div class="bg-orb bg-orb-2"></div>
+      <div class="bg-orb bg-orb-3"></div>
+    </div>
+    <div class="login-container">
+      <div class="login-card" style="text-align: center;">
+        <div class="login-header">
+          <div class="logo-wrapper" id="splash-logo"></div>
+          <h1 class="login-title">Medical Store POS</h1>
+          <p class="login-subtitle">Redirecting to your workspace...</p>
+        </div>
+        <div style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
+          <a href="login.html" class="btn btn-primary">Sign In</a>
+          <a href="billing.html" class="btn btn-secondary">Open Billing</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    document.getElementById('splash-logo').innerHTML = MedicPOS.icon('billing', 34);
+    const target = MedicPOS.getToken() ? 'billing.html' : 'login.html';
+    window.location.replace(target);
+  </script>
+</body>
+</html>

@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login/Logout History — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> Login/Logout History</h1>
+          <p class="screen-subtitle">Track user login and logout activities</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-danger-outline" id="btn-clear" disabled>
+            <span id="clear-icon"></span>
+            <span>Clear History</span>
+          </button>
+          <button type="button" class="btn btn-secondary" id="btn-refresh">
+            <span id="refresh-icon"></span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <!-- Filters -->
+      <section class="glass-card">
+        <div class="filters-row">
+          <div class="form-group">
+            <label class="form-label" for="search-login-logs">Search</label>
+            <div class="search-input-wrapper">
+              <span class="search-icon" id="search-icon"></span>
+              <input type="text" id="search-login-logs" class="form-input" placeholder="Search by username or name..." />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="type-filter">Type</label>
+            <select id="type-filter" class="form-select">
+              <option value="ALL">All Types</option>
+              <option value="LOGIN">Login Only</option>
+              <option value="LOGOUT">Logout Only</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Login/Logout Table -->
+      <section class="glass-card" style="padding: 0; overflow: hidden;">
+        <div id="login-logs-wrap">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p class="empty-message">Loading login history...</p>
+          </div>
+        </div>
+        <div class="table-footer" id="login-logs-count">Showing 0 of 0 login/logout records</div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('login-history');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('login-history', 26);
+    document.getElementById('clear-icon').innerHTML = MedicPOS.icon('error', 16);
+    document.getElementById('refresh-icon').innerHTML = MedicPOS.icon('refresh', 16);
+    document.getElementById('search-icon').innerHTML = MedicPOS.icon('search', 18);
+
+    let loginLogs = [];
+
+    function renderLogs() {
+      const q = document.getElementById('search-login-logs').value.trim().toLowerCase();
+      const type = document.getElementById('type-filter').value;
+
+      const filtered = loginLogs.filter((l) => {
+        const actionUpper = (l.action || '').toUpperCase();
+        const matchType = type === 'ALL' || actionUpper.includes(type);
+        const matchQ = !q ||
+          (l.username || '').toLowerCase().includes(q) ||
+          (l.fullName || '').toLowerCase().includes(q);
+        return matchType && matchQ;
+      });
+
+      document.getElementById('btn-clear').disabled = loginLogs.length === 0;
+      document.getElementById('login-logs-count').textContent = `Showing ${filtered.length} of ${loginLogs.length} login/logout records`;
+
+      const wrap = document.getElementById('login-logs-wrap');
+      if (filtered.length === 0) {
+        wrap.innerHTML = `<div class="empty-state"><div class="empty-icon">${MedicPOS.icon('user', 48)}</div><p>No login/logout records found</p></div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="data-table-container" style="border:none; border-radius:0;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Timestamp</th>
+                <th>Time Ago</th>
+                <th>User</th>
+                <th>Role</th>
+                <th>Action</th>
+                <th>IP Address</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map((l) => {
+                const isLogout = (l.action || '').toUpperCase().includes('LOGOUT');
+                return `
+                  <tr>
+                    <td style="white-space:nowrap;">${MedicPOS.formatDateTime(l.timestamp)}</td>
+                    <td class="form-hint">${MedicPOS.timeAgo(l.timestamp)}</td>
+                    <td>
+                      <div><strong>${MedicPOS.escapeHtml(l.username)}</strong></div>
+                      <div class="form-hint">${MedicPOS.escapeHtml(l.fullName || '')}</div>
+                    </td>
+                    <td><span class="badge badge-secondary">${MedicPOS.escapeHtml(l.role || '-')}</span></td>
+                    <td><span class="badge ${isLogout ? 'badge-warning' : 'badge-success'}">${isLogout ? 'LOGOUT' : 'LOGIN'}</span></td>
+                    <td class="mono">${MedicPOS.escapeHtml(l.ipAddress || 'N/A')}</td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    async function loadLogs() {
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        loginLogs = await MedicPOS.api.get('/admin/audit/login-logout') || [];
+      } catch (err) {
+        loginLogs = [];
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to load login history from backend');
+      }
+      renderLogs();
+    }
+
+    document.getElementById('btn-clear').addEventListener('click', async () => {
+      if (!confirm('Clear login/logout history? This cannot be undone.')) return;
+      try {
+        await MedicPOS.api.delete('/admin/audit/login-logout');
+        MedicPOS.toast('Login history cleared', 'success');
+        loadLogs();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to clear history', 'error');
+      }
+    });
+
+    document.getElementById('search-login-logs').addEventListener('input', renderLogs);
+    document.getElementById('type-filter').addEventListener('change', renderLogs);
+    document.getElementById('btn-refresh').addEventListener('click', loadLogs);
+    loadLogs();
+  </script>
+</body>
+</html>

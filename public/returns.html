@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Returns & Refunds — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> Returns & Refunds</h1>
+          <p class="screen-subtitle">Process returns and manage refunds</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-toggle-history">
+            <span id="history-icon"></span>
+            <span id="history-btn-text">Show History</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <!-- Bill Search -->
+      <section class="glass-card">
+        <form id="bill-search-form" class="filters-row" style="grid-template-columns: 1fr auto;">
+          <div class="form-group">
+            <label class="form-label" for="bill-number-input">Bill Number</label>
+            <div class="search-input-wrapper">
+              <span class="search-icon" id="search-icon"></span>
+              <input type="text" id="bill-number-input" class="form-input" placeholder="Enter bill number (e.g., BILL202401170001)" required autofocus />
+            </div>
+            <small class="form-hint">Enter the bill number from the printed invoice</small>
+          </div>
+          <button type="submit" class="btn btn-primary" id="btn-search-bill" style="margin-bottom:1.15rem;">Search Bill</button>
+        </form>
+      </section>
+
+      <!-- Empty State -->
+      <section class="glass-card" id="no-bill-state">
+        <div class="empty-state">
+          <div class="empty-icon" id="empty-returns-icon"></div>
+          <h3 class="empty-title">No bill selected</h3>
+          <p class="empty-message">Enter a bill number above to start processing a return</p>
+        </div>
+      </section>
+
+      <!-- Bill Details & Return Selection -->
+      <section class="glass-card hidden" id="bill-details-section">
+        <div style="margin-bottom: 1rem;">
+          <h2 class="section-title">Bill Details</h2>
+          <p class="section-subtitle">Bill Number: <strong class="mono" id="bd-number">-</strong></p>
+        </div>
+
+        <div class="info-grid" id="bill-info-grid"></div>
+
+        <h3 class="section-title" style="margin-bottom:0.75rem;">Select Items to Return</h3>
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Select</th>
+                <th>Medicine</th>
+                <th>Batch</th>
+                <th>Original Qty</th>
+                <th>Return Qty</th>
+                <th>Refund Amount</th>
+              </tr>
+            </thead>
+            <tbody id="bill-items-tbody"></tbody>
+          </table>
+        </div>
+
+        <div id="return-form-container" class="hidden">
+          <div class="refund-banner">
+            <strong>Total Refund</strong>
+            <span class="amount" id="total-refund-val">₹0.00</span>
+          </div>
+          <form id="process-return-form">
+            <div class="form-group">
+              <label class="form-label" for="return-reason">Return Reason <span class="required">*</span></label>
+              <textarea id="return-reason" class="form-textarea" rows="3" placeholder="Enter reason for return (e.g., Customer request, Defective product, etc.)" required></textarea>
+            </div>
+            <div class="form-actions">
+              <button type="button" class="btn btn-secondary" onclick="resetReturnForm()">Cancel</button>
+              <button type="submit" class="btn btn-primary">Process Return</button>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <!-- Processed Return Receipt -->
+      <section class="glass-card hidden" id="processed-return-section">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+          <div>
+            <h2 class="section-title">Return Processed Successfully</h2>
+            <p class="section-subtitle">Return Number: <strong class="mono" id="pr-number">-</strong></p>
+          </div>
+          <button type="button" class="btn btn-sm btn-secondary" onclick="document.getElementById('processed-return-section').classList.add('hidden')">Dismiss</button>
+        </div>
+        <div class="info-grid" id="pr-info-grid"></div>
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead><tr><th>Medicine</th><th>Batch</th><th>Quantity</th><th>Refund Amount</th></tr></thead>
+            <tbody id="pr-items-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Return History Section -->
+      <section class="glass-card hidden" id="return-history-section">
+        <div style="margin-bottom: 1rem;">
+          <h2 class="section-title">Return History</h2>
+          <p class="section-subtitle">All processed returns</p>
+        </div>
+
+        <div class="summary-cards">
+          <div class="summary-card">
+            <div class="card-icon" id="hist-count-icon"></div>
+            <div class="card-content">
+              <span class="card-label">Total Returns</span>
+              <span class="card-value" id="hist-total-returns">0</span>
+            </div>
+          </div>
+          <div class="summary-card">
+            <div class="card-icon card-icon-success" id="hist-amount-icon"></div>
+            <div class="card-content">
+              <span class="card-label">Total Refunded</span>
+              <span class="card-value" id="hist-total-refunded">₹0.00</span>
+            </div>
+          </div>
+        </div>
+
+        <div id="return-history-body"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('returns');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('returns', 26);
+    document.getElementById('history-icon').innerHTML = MedicPOS.icon('reports', 16);
+    document.getElementById('search-icon').innerHTML = MedicPOS.icon('search', 18);
+    document.getElementById('empty-returns-icon').innerHTML = MedicPOS.icon('returns', 56);
+    document.getElementById('hist-count-icon').innerHTML = MedicPOS.icon('returns', 24);
+    document.getElementById('hist-amount-icon').innerHTML = MedicPOS.icon('cash', 24);
+
+    let currentBill = null;
+    let selectedMap = new Map();
+    let showHistory = false;
+
+    function renderBillDetails() {
+      const noBill = document.getElementById('no-bill-state');
+      const sec = document.getElementById('bill-details-section');
+      if (!currentBill) {
+        noBill.classList.remove('hidden');
+        sec.classList.add('hidden');
+        return;
+      }
+      noBill.classList.add('hidden');
+      sec.classList.remove('hidden');
+      document.getElementById('bd-number').textContent = currentBill.billNumber;
+
+      document.getElementById('bill-info-grid').innerHTML = `
+        <div class="info-item"><span class="info-label">Date</span><span class="info-value">${MedicPOS.formatDateTime(currentBill.billDate)}</span></div>
+        <div class="info-item"><span class="info-label">Cashier</span><span class="info-value">${MedicPOS.escapeHtml(currentBill.cashierName || '-')}</span></div>
+        <div class="info-item"><span class="info-label">Customer</span><span class="info-value">${MedicPOS.escapeHtml(currentBill.customerName || '-')}</span></div>
+        <div class="info-item"><span class="info-label">Phone</span><span class="info-value">${MedicPOS.escapeHtml(currentBill.customerPhone || '-')}</span></div>
+      `;
+
+      renderBillItems();
+    }
+
+    function renderBillItems() {
+      const tbody = document.getElementById('bill-items-tbody');
+      const items = (currentBill && currentBill.items) || [];
+      let totalRefund = 0;
+
+      tbody.innerHTML = items.map((item) => {
+        const sel = selectedMap.get(item.id);
+        const unitRefund = item.quantity ? (item.totalPrice || item.total || 0) / item.quantity : 0;
+        const itemRefund = sel ? unitRefund * sel.quantity : 0;
+        if (sel) totalRefund += itemRefund;
+
+        return `
+          <tr>
+            <td><input type="checkbox" ${sel ? 'checked' : ''} onchange="toggleReturnItem('${item.id}', this.checked)" /></td>
+            <td><strong>${MedicPOS.escapeHtml(item.medicineName)}</strong></td>
+            <td class="mono">${MedicPOS.escapeHtml(item.batchNumber || '-')}</td>
+            <td>${item.quantity}</td>
+            <td>
+              <input type="number" class="quantity-input" style="border:1px solid var(--border-subtle); border-radius:0.5rem;"
+                min="1" max="${item.quantity}" value="${sel ? sel.quantity : 1}" ${sel ? '' : 'disabled'}
+                onchange="updateReturnQty('${item.id}', Number(this.value))" />
+            </td>
+            <td>${sel ? `<strong>${MedicPOS.formatCurrency(itemRefund)}</strong>` : '-'}</td>
+          </tr>
+        `;
+      }).join('');
+
+      document.getElementById('total-refund-val').textContent = MedicPOS.formatCurrency(totalRefund);
+      document.getElementById('return-form-container').classList.toggle('hidden', selectedMap.size === 0);
+    }
+
+    window.toggleReturnItem = function (itemId, checked) {
+      const item = currentBill.items.find((i) => String(i.id) === String(itemId));
+      if (!item) return;
+      if (checked) selectedMap.set(itemId, { billItemId: itemId, quantity: 1 });
+      else selectedMap.delete(itemId);
+      renderBillItems();
+    };
+
+    window.updateReturnQty = function (itemId, qty) {
+      const item = currentBill.items.find((i) => String(i.id) === String(itemId));
+      if (!item || !selectedMap.has(itemId)) return;
+      const clamped = Math.max(1, Math.min(item.quantity, qty || 1));
+      selectedMap.set(itemId, { billItemId: itemId, quantity: clamped });
+      renderBillItems();
+    };
+
+    window.resetReturnForm = function () {
+      selectedMap.clear();
+      document.getElementById('return-reason').value = '';
+      renderBillItems();
+    };
+
+    document.getElementById('bill-search-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const billNum = document.getElementById('bill-number-input').value.trim();
+      if (!billNum) return;
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        currentBill = await MedicPOS.api.get(`/cashier/bills/number/${encodeURIComponent(billNum)}`);
+        selectedMap.clear();
+        renderBillDetails();
+      } catch (err) {
+        currentBill = null;
+        renderBillDetails();
+        MedicPOS.showApiBanner('api-banner', err.message || 'Bill not found or API offline');
+        MedicPOS.toast(err.message || 'Bill not found', 'error');
+      }
+    });
+
+    document.getElementById('process-return-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentBill || selectedMap.size === 0) return;
+      try {
+        const res = await MedicPOS.api.post('/cashier/returns', {
+          billId: currentBill.id,
+          reason: document.getElementById('return-reason').value.trim(),
+          items: Array.from(selectedMap.values())
+        });
+        MedicPOS.toast('Return processed successfully!', 'success');
+        const rd = res && res.returnDetails;
+        if (rd) {
+          document.getElementById('pr-number').textContent = rd.returnNumber || '-';
+          document.getElementById('pr-info-grid').innerHTML = `
+            <div class="info-item"><span class="info-label">Return Date</span><span class="info-value">${MedicPOS.formatDateTime(rd.returnDate)}</span></div>
+            <div class="info-item"><span class="info-label">Bill Number</span><span class="info-value mono">${MedicPOS.escapeHtml(rd.billNumber)}</span></div>
+            <div class="info-item"><span class="info-label">Return Type</span><span class="info-value">${MedicPOS.escapeHtml(rd.returnType)}</span></div>
+            <div class="info-item"><span class="info-label">Processed By</span><span class="info-value">${MedicPOS.escapeHtml(rd.processedByName)}</span></div>
+            <div class="info-item"><span class="info-label">Refund Amount</span><span class="info-value" style="color:var(--color-success);">${MedicPOS.formatCurrency(rd.refundAmount)}</span></div>
+            <div class="info-item"><span class="info-label">Reason</span><span class="info-value">${MedicPOS.escapeHtml(rd.reason)}</span></div>
+          `;
+          document.getElementById('pr-items-tbody').innerHTML = (rd.items || []).map((i) => `
+            <tr>
+              <td><strong>${MedicPOS.escapeHtml(i.medicineName)}</strong></td>
+              <td class="mono">${MedicPOS.escapeHtml(i.batchNumber)}</td>
+              <td>${i.quantity}</td>
+              <td><strong>${MedicPOS.formatCurrency(i.refundAmount)}</strong></td>
+            </tr>
+          `).join('');
+          document.getElementById('processed-return-section').classList.remove('hidden');
+        }
+        currentBill = null;
+        selectedMap.clear();
+        renderBillDetails();
+        if (showHistory) loadReturnHistory();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to process return', 'error');
+      }
+    });
+
+    async function loadReturnHistory() {
+      const body = document.getElementById('return-history-body');
+      body.innerHTML = '<div class="empty-state"><div class="spinner"></div><p>Loading return history...</p></div>';
+      try {
+        const list = await MedicPOS.api.get('/cashier/returns') || [];
+        document.getElementById('hist-total-returns').textContent = list.length;
+        const refunded = list.reduce((sum, r) => sum + Number(r.refundAmount || 0), 0);
+        document.getElementById('hist-total-refunded').textContent = MedicPOS.formatCurrency(refunded);
+
+        if (list.length === 0) {
+          body.innerHTML = '<div class="empty-state"><h3 class="empty-title">No returns found</h3><p class="empty-message">No returns have been processed yet</p></div>';
+          return;
+        }
+
+        body.innerHTML = `
+          <div class="data-table-container">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>Return Number</th>
+                  <th>Bill Number</th>
+                  <th>Type</th>
+                  <th>Refund</th>
+                  <th>Processed By</th>
+                  <th>Date</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${list.map((r) => `
+                  <tr>
+                    <td class="mono"><strong>${MedicPOS.escapeHtml(r.returnNumber)}</strong></td>
+                    <td class="mono">${MedicPOS.escapeHtml(r.billNumber)}</td>
+                    <td><span class="badge badge-warning">${MedicPOS.escapeHtml(r.returnType || 'RETURN')}</span></td>
+                    <td><strong>${MedicPOS.formatCurrency(r.refundAmount)}</strong></td>
+                    <td>${MedicPOS.escapeHtml(r.processedByName || '-')}</td>
+                    <td>${MedicPOS.formatDateTime(r.returnDate)}</td>
+                    <td>${MedicPOS.escapeHtml(r.reason || '-')}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          </div>
+        `;
+      } catch (err) {
+        body.innerHTML = `<div class="error-alert">${MedicPOS.escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    document.getElementById('btn-toggle-history').addEventListener('click', () => {
+      showHistory = !showHistory;
+      document.getElementById('history-btn-text').textContent = showHistory ? 'Hide History' : 'Show History';
+      document.getElementById('return-history-section').classList.toggle('hidden', !showHistory);
+      if (showHistory) loadReturnHistory();
+    });
+  </script>
+</body>
+</html>

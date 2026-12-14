@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Billing — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> Billing</h1>
+          <p class="screen-subtitle">Create new bills and process payments</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-reset">
+            <span id="reset-icon"></span>
+            <span>Reset</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <div class="billing-grid">
+        <!-- Left Work Area -->
+        <div>
+          <!-- Search Section -->
+          <section class="glass-card">
+            <h3 class="section-title" style="margin-bottom: 1rem;">Add Items</h3>
+            <div class="search-fields-row">
+              <div class="form-group">
+                <label class="form-label" for="barcode-input">Scan Barcode</label>
+                <div class="input-with-actions">
+                  <input type="text" id="barcode-input" class="form-input" placeholder="Scan or enter barcode (GTIN/EAN)" />
+                  <button type="button" class="btn btn-secondary btn-icon-only" id="btn-camera" title="Scan with camera"></button>
+                  <button type="button" class="btn btn-primary btn-icon-only" id="btn-barcode-search" title="Search barcode"></button>
+                </div>
+                <small class="form-hint">Barcode identifies the product. Click barcode icon to scan with camera.</small>
+              </div>
+
+              <div class="form-group">
+                <label class="form-label" for="medicine-search-input">Search Medicine</label>
+                <div class="input-with-actions">
+                  <input type="text" id="medicine-search-input" class="form-input" placeholder="Search by medicine name" />
+                  <button type="button" class="btn btn-primary btn-icon-only" id="btn-medicine-search" title="Search medicine"></button>
+                </div>
+                <div id="search-results" class="search-results-dropdown hidden"></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Bill Items Section -->
+          <section class="glass-card">
+            <h3 class="section-title" style="margin-bottom: 1rem;">Bill Items</h3>
+            <div id="items-list"></div>
+            <div id="items-empty" class="empty-state">
+              <div class="empty-icon" id="empty-billing-icon"></div>
+              <h3 class="empty-title">No items added</h3>
+              <p class="empty-message">Scan a barcode or search for a medicine to add items</p>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right Summary Sidebar -->
+        <aside class="glass-card">
+          <form id="bill-form">
+            <h3 class="section-title" style="margin-bottom: 0.75rem;">Customer Information</h3>
+            <div class="form-grid" style="grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+              <div class="form-group">
+                <label class="form-label" for="customer-name">Name (Optional)</label>
+                <input type="text" id="customer-name" class="form-input" placeholder="Customer name" />
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="customer-phone">Phone (Optional)</label>
+                <input type="text" id="customer-phone" class="form-input" placeholder="Phone number" />
+              </div>
+            </div>
+
+            <div class="section-divider"></div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.75rem;">
+              <h3 class="section-title">Payments</h3>
+              <button type="button" class="btn btn-sm btn-secondary" id="btn-add-payment">+ Add</button>
+            </div>
+            <div id="payments-container"></div>
+
+            <div class="section-divider"></div>
+
+            <div class="totals-list">
+              <div class="total-row">
+                <span>Subtotal</span>
+                <span id="subtotal-val">₹0.00</span>
+              </div>
+              <div class="total-row">
+                <span>GST</span>
+                <span id="gst-val">₹0.00</span>
+              </div>
+              <div class="total-row total-row-final">
+                <span>Total Amount</span>
+                <span id="total-val">₹0.00</span>
+              </div>
+            </div>
+
+            <button type="submit" id="btn-create-bill" class="btn btn-primary btn-signin" disabled>
+              Create Bill
+            </button>
+            <button type="button" id="btn-download-pdf" class="btn btn-secondary btn-signin hidden" style="margin-top:0.65rem;">
+              Download Last Bill PDF
+            </button>
+          </form>
+        </aside>
+      </div>
+    </main>
+  </div>
+
+  <!-- Camera Scanner Modal -->
+  <div id="scanner-modal" class="modal-overlay hidden">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">Scan Barcode</h3>
+        <button type="button" class="btn-close-modal" id="btn-close-scanner" aria-label="Close scanner"></button>
+      </div>
+      <div class="modal-body" style="text-align:center;">
+        <video id="video-scanner" autoplay playsinline muted style="width:100%; border-radius:1rem; background:#000;"></video>
+        <p class="form-hint" style="margin-top:0.75rem;">Position barcode within the camera frame</p>
+        <div class="form-actions">
+          <button type="button" class="btn btn-secondary" id="btn-stop-scan">Stop Scanning</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('billing');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('billing', 26);
+    document.getElementById('reset-icon').innerHTML = MedicPOS.icon('refresh', 16);
+    document.getElementById('btn-camera').innerHTML = MedicPOS.icon('barcode', 18);
+    document.getElementById('btn-barcode-search').innerHTML = MedicPOS.icon('search', 18);
+    document.getElementById('btn-medicine-search').innerHTML = MedicPOS.icon('search', 18);
+    document.getElementById('empty-billing-icon').innerHTML = MedicPOS.icon('billing', 56);
+    document.getElementById('btn-close-scanner').innerHTML = MedicPOS.icon('error', 18);
+
+    let billItems = [];
+    let payments = [{ mode: 'CASH', amount: 0, cashProvided: 0 }];
+    let mediaStream = null;
+
+    function renderItems() {
+      const listEl = document.getElementById('items-list');
+      const emptyEl = document.getElementById('items-empty');
+      const createBtn = document.getElementById('btn-create-bill');
+
+      if (billItems.length === 0) {
+        listEl.innerHTML = '';
+        emptyEl.classList.remove('hidden');
+        createBtn.disabled = true;
+      } else {
+        emptyEl.classList.add('hidden');
+        createBtn.disabled = false;
+        listEl.innerHTML = billItems.map((item, idx) => `
+          <div class="item-card">
+            <div>
+              <h4 style="font-size:0.98rem; margin-bottom:0.15rem;">${MedicPOS.escapeHtml(item.medicine.name)}</h4>
+              <p class="form-hint">${MedicPOS.escapeHtml(item.medicine.manufacturer || '')} • HSN: ${MedicPOS.escapeHtml(item.medicine.hsnCode || '-')}</p>
+            </div>
+            <div class="item-controls">
+              <div class="quantity-control">
+                <button type="button" class="btn-quantity" onclick="updateQty(${idx}, ${item.quantity - 1})" ${item.quantity <= 1 ? 'disabled' : ''}>-</button>
+                <input type="number" class="quantity-input" value="${item.quantity}" min="1" onchange="updateQty(${idx}, Number(this.value))" />
+                <button type="button" class="btn-quantity" onclick="updateQty(${idx}, ${item.quantity + 1})">+</button>
+              </div>
+              <div style="min-width:84px; text-align:right; font-weight:600;">
+                ${item.unitPrice ? MedicPOS.formatCurrency(item.total) : '<span class="form-hint">Calculated</span>'}
+              </div>
+              <button type="button" class="btn btn-sm btn-danger-outline btn-icon-only" onclick="removeItem(${idx})" title="Remove item">
+                ${MedicPOS.icon('error', 15)}
+              </button>
+            </div>
+          </div>
+        `).join('');
+      }
+      recalculateTotals();
+    }
+
+    function recalculateTotals() {
+      let subtotal = 0;
+      let totalGst = 0;
+      billItems.forEach((item) => {
+        const lineSub = (item.unitPrice || 0) * item.quantity;
+        const gst = lineSub * ((item.medicine.gstPercentage || 0) / 100);
+        item.total = lineSub + gst;
+        subtotal += lineSub;
+        totalGst += gst;
+      });
+      const total = subtotal + totalGst;
+      document.getElementById('subtotal-val').textContent = MedicPOS.formatCurrency(subtotal);
+      document.getElementById('gst-val').textContent = MedicPOS.formatCurrency(totalGst);
+      document.getElementById('total-val').textContent = MedicPOS.formatCurrency(total);
+      if (payments.length === 1 && total > 0) {
+        payments[0].amount = Number(total.toFixed(2));
+        renderPayments();
+      }
+    }
+
+    function renderPayments() {
+      const container = document.getElementById('payments-container');
+      container.innerHTML = payments.map((p, idx) => {
+        const change = p.mode === 'CASH' ? Math.max(0, (Number(p.cashProvided) || 0) - (Number(p.amount) || 0)) : 0;
+        return `
+          <div>
+            <div class="payment-row">
+              <select class="form-select" onchange="updatePayment(${idx}, 'mode', this.value)">
+                <option value="CASH" ${p.mode === 'CASH' ? 'selected' : ''}>Cash</option>
+                <option value="UPI" ${p.mode === 'UPI' ? 'selected' : ''}>UPI</option>
+                <option value="CARD" ${p.mode === 'CARD' ? 'selected' : ''}>Card</option>
+              </select>
+              <input type="number" class="form-input" step="0.01" min="0.01" placeholder="Amount" value="${p.amount || ''}" oninput="updatePayment(${idx}, 'amount', Number(this.value))" />
+              ${payments.length > 1 ? `<button type="button" class="btn btn-sm btn-danger-outline btn-icon-only" onclick="removePayment(${idx})">${MedicPOS.icon('error', 14)}</button>` : '<span></span>'}
+            </div>
+            ${p.mode === 'CASH' ? `
+              <div class="cash-fields">
+                <input type="number" class="form-input" step="0.01" min="0" placeholder="Cash provided" value="${p.cashProvided || ''}" oninput="updatePayment(${idx}, 'cashProvided', Number(this.value))" />
+                <div class="balance-display">Balance: <span class="balance-value">${MedicPOS.formatCurrency(change)}</span></div>
+              </div>
+            ` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    window.updateQty = function (idx, qty) {
+      if (qty < 1) return;
+      billItems[idx].quantity = qty;
+      document.getElementById('btn-download-pdf').addEventListener('click', async function () {
+      const id = this.dataset.billId;
+      if (!id) return;
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${this.dataset.billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    });
+
+    renderItems();
+    };
+
+    window.removeItem = function (idx) {
+      billItems.splice(idx, 1);
+      document.getElementById('btn-download-pdf').addEventListener('click', async function () {
+      const id = this.dataset.billId;
+      if (!id) return;
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${this.dataset.billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    });
+
+    renderItems();
+    };
+
+    window.updatePayment = function (idx, field, val) {
+      payments[idx][field] = val;
+      if (field === 'mode' || field === 'cashProvided' || field === 'amount') {
+        renderPayments();
+      }
+    };
+
+    window.removePayment = function (idx) {
+      payments.splice(idx, 1);
+      renderPayments();
+    };
+
+    async function addMedicineToBill(medicine) {
+      const existing = billItems.find((i) => i.medicine.id === medicine.id);
+      if (existing) {
+        existing.quantity += 1;
+        document.getElementById('btn-download-pdf').addEventListener('click', async function () {
+      const id = this.dataset.billId;
+      if (!id) return;
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${this.dataset.billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    });
+
+    renderItems();
+        return;
+      }
+      let unitPrice = 0;
+      try {
+        const batches = await MedicPOS.api.get(`/pharmacist/batches/medicine/${medicine.id}`);
+        if (Array.isArray(batches) && batches.length > 0) {
+          const available = batches.find((b) => b.quantityAvailable > 0 && !b.expired) || batches[0];
+          unitPrice = Number(available.sellingPrice || 0);
+        }
+      } catch {
+        // Price will be calculated server-side
+      }
+      billItems.push({ medicine, quantity: 1, unitPrice, total: unitPrice });
+      document.getElementById('btn-download-pdf').addEventListener('click', async function () {
+      const id = this.dataset.billId;
+      if (!id) return;
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${this.dataset.billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    });
+
+    renderItems();
+    }
+
+    async function searchByBarcode() {
+      const code = document.getElementById('barcode-input').value.trim();
+      if (!code) return;
+      try {
+        const med = await MedicPOS.api.get(`/pharmacist/medicines/barcode/${encodeURIComponent(code)}`);
+        await addMedicineToBill(med);
+        document.getElementById('barcode-input').value = '';
+        MedicPOS.toast(`Added ${med.name}`, 'success');
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Medicine not found for barcode', 'error');
+      }
+    }
+
+    async function searchByName() {
+      const term = document.getElementById('medicine-search-input').value.trim();
+      const dropdown = document.getElementById('search-results');
+      if (term.length < 2) {
+        MedicPOS.toast('Enter at least 2 characters to search', 'warning');
+        return;
+      }
+      try {
+        const results = await MedicPOS.api.get(`/pharmacist/medicines/search?name=${encodeURIComponent(term)}`);
+        if (!results || results.length === 0) {
+          dropdown.classList.add('hidden');
+          MedicPOS.toast('No medicines matched your search', 'info');
+          return;
+        }
+        dropdown.innerHTML = results.map((m, idx) => `
+          <div class="search-result-item" data-idx="${idx}">
+            <div>
+              <strong>${MedicPOS.escapeHtml(m.name)}</strong>
+              <div class="form-hint">${MedicPOS.escapeHtml(m.manufacturer || '')} • HSN: ${MedicPOS.escapeHtml(m.hsnCode || '-')}</div>
+            </div>
+            <span class="badge badge-primary">+ Add</span>
+          </div>
+        `).join('');
+        dropdown.classList.remove('hidden');
+        dropdown.querySelectorAll('.search-result-item').forEach((el) => {
+          el.addEventListener('click', () => {
+            addMedicineToBill(results[Number(el.dataset.idx)]);
+            dropdown.classList.add('hidden');
+            document.getElementById('medicine-search-input').value = '';
+          });
+        });
+      } catch (err) {
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to reach MedicPOS API');
+        MedicPOS.toast(err.message || 'Search failed', 'error');
+      }
+    }
+
+    document.getElementById('btn-barcode-search').addEventListener('click', searchByBarcode);
+    document.getElementById('barcode-input').addEventListener('keyup', (e) => { if (e.key === 'Enter') searchByBarcode(); });
+    document.getElementById('btn-medicine-search').addEventListener('click', searchByName);
+    document.getElementById('medicine-search-input').addEventListener('keyup', (e) => { if (e.key === 'Enter') searchByName(); });
+    document.getElementById('btn-add-payment').addEventListener('click', () => {
+      payments.push({ mode: 'UPI', amount: 0, cashProvided: 0 });
+      renderPayments();
+    });
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      billItems = [];
+      payments = [{ mode: 'CASH', amount: 0, cashProvided: 0 }];
+      document.getElementById('customer-name').value = '';
+      document.getElementById('customer-phone').value = '';
+      document.getElementById('search-results').classList.add('hidden');
+      document.getElementById('btn-download-pdf').addEventListener('click', async function () {
+      const id = this.dataset.billId;
+      if (!id) return;
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${this.dataset.billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    });
+
+    renderItems();
+      renderPayments();
+    });
+
+    // Camera scanner modal
+    async function stopScanner() {
+      if (mediaStream) {
+        mediaStream.getTracks().forEach((t) => t.stop());
+        mediaStream = null;
+      }
+      document.getElementById('scanner-modal').classList.add('hidden');
+    }
+    document.getElementById('btn-camera').addEventListener('click', async () => {
+      document.getElementById('scanner-modal').classList.remove('hidden');
+      try {
+        mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        document.getElementById('video-scanner').srcObject = mediaStream;
+      } catch {
+        MedicPOS.toast('Camera permission unavailable', 'warning');
+      }
+    });
+    document.getElementById('btn-close-scanner').addEventListener('click', stopScanner);
+    document.getElementById('btn-stop-scan').addEventListener('click', stopScanner);
+
+    document.getElementById('bill-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (billItems.length === 0) return;
+      const btn = document.getElementById('btn-create-bill');
+      btn.disabled = true;
+      btn.textContent = 'Creating Bill...';
+      try {
+        const payload = {
+          customerName: document.getElementById('customer-name').value.trim() || null,
+          customerPhone: document.getElementById('customer-phone').value.trim() || null,
+          items: billItems.map((i) => ({ medicineId: i.medicine.id, quantity: i.quantity })),
+          payments: payments.map((p) => ({
+            mode: p.mode,
+            amount: Number(p.amount || 0),
+            cashProvided: p.mode === 'CASH' ? Number(p.cashProvided || 0) : null
+          }))
+        };
+        const bill = await MedicPOS.api.post('/cashier/bills', payload);
+        MedicPOS.toast(`Bill ${bill.billNumber || ''} created successfully!`, 'success');
+        if (bill && bill.id) {
+          const pdfBtn = document.getElementById('btn-download-pdf');
+          pdfBtn.dataset.billId = bill.id;
+          pdfBtn.dataset.billNumber = bill.billNumber || bill.id;
+          pdfBtn.classList.remove('hidden');
+        }
+        document.getElementById('btn-reset').click();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to create bill', 'error');
+      } finally {
+        btn.disabled = billItems.length === 0;
+        btn.textContent = 'Create Bill';
+      }
+    });
+
+    document.getElementById('btn-download-pdf').addEventListener('click', async function () {
+      const id = this.dataset.billId;
+      if (!id) return;
+      try {
+        const res = await fetch(`${MedicPOS.getApiBase()}/cashier/bills/${id}/pdf`, {
+          headers: MedicPOS.getToken() ? { Authorization: `Bearer ${MedicPOS.getToken()}` } : {}
+        });
+        if (!res.ok) throw new Error('Failed to download PDF');
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Bill_${this.dataset.billNumber || id}.pdf`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        MedicPOS.toast(err.message || 'PDF download failed', 'error');
+      }
+    });
+
+    renderItems();
+    renderPayments();
+  </script>
+</body>
+</html>

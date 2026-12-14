@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>User Management — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> User Management</h1>
+          <p class="screen-subtitle">Manage user credentials and account status</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-secondary" id="btn-refresh">
+            <span id="refresh-icon"></span>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <!-- Filters -->
+      <section class="glass-card">
+        <div class="filters-row">
+          <div class="form-group">
+            <label class="form-label" for="search-users">Search</label>
+            <div class="search-input-wrapper">
+              <span class="search-icon" id="search-icon"></span>
+              <input type="text" id="search-users" class="form-input" placeholder="Search by username, name, or email..." />
+            </div>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="role-filter">Role</label>
+            <select id="role-filter" class="form-select">
+              <option value="ALL">All Roles</option>
+            </select>
+          </div>
+        </div>
+      </section>
+
+      <!-- Users Table -->
+      <section class="glass-card" style="padding: 0; overflow: hidden;">
+        <div id="users-table-wrap">
+          <div class="empty-state">
+            <div class="spinner"></div>
+            <p class="empty-message">Loading users...</p>
+          </div>
+        </div>
+        <div class="table-footer" id="users-count">Showing 0 of 0 users</div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Change Password Modal -->
+  <div id="password-modal" class="modal-overlay hidden">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title">Change Password</h3>
+        <button type="button" class="btn-close-modal" onclick="closePasswordModal()" id="close-pw-icon"></button>
+      </div>
+      <div class="modal-body">
+        <div class="info-grid">
+          <div class="info-item"><span class="info-label">Username</span><span class="info-value" id="pw-username">-</span></div>
+          <div class="info-item"><span class="info-label">Full Name</span><span class="info-value" id="pw-fullname">-</span></div>
+          <div class="info-item"><span class="info-label">Role</span><span class="info-value" id="pw-role">-</span></div>
+        </div>
+        <form id="password-form" class="form-group" style="gap:1rem;">
+          <div class="form-group">
+            <label class="form-label" for="new-password">New Password <span class="required">*</span></label>
+            <input type="password" id="new-password" class="form-input" minlength="6" placeholder="Enter new password (min 6 characters)" required />
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="confirm-password">Confirm Password <span class="required">*</span></label>
+            <input type="password" id="confirm-password" class="form-input" minlength="6" placeholder="Confirm new password" required />
+            <span class="form-error hidden" id="pw-mismatch">Passwords do not match</span>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closePasswordModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Change Password</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('user-management');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('user-management', 26);
+    document.getElementById('refresh-icon').innerHTML = MedicPOS.icon('refresh', 16);
+    document.getElementById('search-icon').innerHTML = MedicPOS.icon('search', 18);
+    document.getElementById('close-pw-icon').innerHTML = MedicPOS.icon('error', 18);
+
+    let allUsers = [];
+    let selectedUser = null;
+
+    function populateRoles() {
+      const sel = document.getElementById('role-filter');
+      const current = sel.value;
+      const roles = [...new Set(allUsers.map((u) => u.role).filter(Boolean))].sort();
+      sel.innerHTML = '<option value="ALL">All Roles</option>' +
+        roles.map((r) => `<option value="${MedicPOS.escapeHtml(r)}">${MedicPOS.escapeHtml(r)}</option>`).join('');
+      if (roles.includes(current)) sel.value = current;
+    }
+
+    function renderUsers() {
+      const q = document.getElementById('search-users').value.trim().toLowerCase();
+      const role = document.getElementById('role-filter').value;
+      const filtered = allUsers.filter((u) => {
+        const matchRole = role === 'ALL' || u.role === role;
+        const matchQ = !q ||
+          (u.username || '').toLowerCase().includes(q) ||
+          (u.fullName || '').toLowerCase().includes(q) ||
+          (u.email || '').toLowerCase().includes(q);
+        return matchRole && matchQ;
+      });
+
+      document.getElementById('users-count').textContent = `Showing ${filtered.length} of ${allUsers.length} users`;
+      const wrap = document.getElementById('users-table-wrap');
+
+      if (filtered.length === 0) {
+        wrap.innerHTML = `<div class="empty-state"><div class="empty-icon">${MedicPOS.icon('user', 48)}</div><p>No users found</p></div>`;
+        return;
+      }
+
+      wrap.innerHTML = `
+        <div class="data-table-container" style="border:none; border-radius:0;">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Username</th>
+                <th>Full Name</th>
+                <th>Email</th>
+                <th>Role</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${filtered.map((u) => `
+                <tr>
+                  <td><strong>${MedicPOS.escapeHtml(u.username)}</strong></td>
+                  <td>${MedicPOS.escapeHtml(u.fullName || '-')}</td>
+                  <td>${MedicPOS.escapeHtml(u.email || '-')}</td>
+                  <td><span class="badge badge-primary">${MedicPOS.escapeHtml(u.role)}</span></td>
+                  <td><span class="badge ${u.active ? 'badge-success' : 'badge-danger'}">${u.active ? 'Active' : 'Inactive'}</span></td>
+                  <td>${MedicPOS.formatDate(u.createdAt)}</td>
+                  <td>
+                    <div class="action-buttons">
+                      <button class="btn btn-sm btn-secondary" onclick='openPasswordModal(${JSON.stringify(u)})'>Change Password</button>
+                      <button class="btn btn-sm ${u.active ? 'btn-danger-outline' : 'btn-success-outline'}" onclick="toggleUserStatus('${u.id}', ${!u.active})">
+                        ${u.active ? 'Deactivate' : 'Activate'}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    window.openPasswordModal = function (user) {
+      selectedUser = user;
+      document.getElementById('pw-username').textContent = user.username;
+      document.getElementById('pw-fullname').textContent = user.fullName || '-';
+      document.getElementById('pw-role').textContent = user.role;
+      document.getElementById('password-form').reset();
+      document.getElementById('pw-mismatch').classList.add('hidden');
+      document.getElementById('password-modal').classList.remove('hidden');
+    };
+    window.closePasswordModal = () => document.getElementById('password-modal').classList.add('hidden');
+
+    window.toggleUserStatus = async function (userId, nextActive) {
+      try {
+        await MedicPOS.api.put(`/admin/users/${userId}/status?active=${nextActive}`, {});
+        MedicPOS.toast(`User ${nextActive ? 'activated' : 'deactivated'}`, 'success');
+        loadUsers();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to update status', 'error');
+      }
+    };
+
+    document.getElementById('password-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedUser) return;
+      const np = document.getElementById('new-password').value;
+      const cp = document.getElementById('confirm-password').value;
+      const mismatch = np !== cp;
+      document.getElementById('pw-mismatch').classList.toggle('hidden', !mismatch);
+      if (mismatch) return;
+      try {
+        await MedicPOS.api.put(`/admin/users/${selectedUser.id}/password`, { newPassword: np });
+        MedicPOS.toast('Password changed successfully', 'success');
+        closePasswordModal();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to change password', 'error');
+      }
+    });
+
+    async function loadUsers() {
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        allUsers = await MedicPOS.api.get('/admin/users') || [];
+      } catch (err) {
+        allUsers = [];
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to load users from backend');
+      }
+      populateRoles();
+      renderUsers();
+    }
+
+    document.getElementById('search-users').addEventListener('input', renderUsers);
+    document.getElementById('role-filter').addEventListener('change', renderUsers);
+    document.getElementById('btn-refresh').addEventListener('click', loadUsers);
+    loadUsers();
+  </script>
+</body>
+</html>

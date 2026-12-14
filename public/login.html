@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sign In — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="login-screen">
+    <div class="login-background">
+      <div class="bg-orb bg-orb-1"></div>
+      <div class="bg-orb bg-orb-2"></div>
+      <div class="bg-orb bg-orb-3"></div>
+    </div>
+
+    <div class="login-container">
+      <div class="login-card">
+        <div class="login-header">
+          <div class="logo-wrapper" id="login-logo"></div>
+          <h1 class="login-title">Medical Store POS</h1>
+          <p class="login-subtitle">Sign in to continue</p>
+        </div>
+
+        <form id="login-form" class="form-group" style="gap: 1rem;" novalidate>
+          <div class="form-group">
+            <label for="username" class="form-label">Username</label>
+            <input
+              type="text"
+              id="username"
+              name="username"
+              class="form-input"
+              placeholder="Enter your username"
+              autocomplete="username"
+              required
+              autofocus
+            />
+            <span class="form-error hidden" id="username-error">Username is required</span>
+          </div>
+
+          <div class="form-group">
+            <label for="password" class="form-label">Password</label>
+            <div class="password-wrapper">
+              <input
+                type="password"
+                id="password"
+                name="password"
+                class="form-input"
+                placeholder="Enter your password"
+                autocomplete="current-password"
+                required
+              />
+              <button type="button" id="toggle-password" class="btn-toggle-password" aria-label="Show password">
+                <span id="toggle-icon"></span>
+                <span id="toggle-text">Show</span>
+              </button>
+            </div>
+            <span class="form-error hidden" id="password-error">Password is required</span>
+          </div>
+
+          <div id="error-alert" class="error-alert hidden" role="alert">
+            <span id="error-icon"></span>
+            <span id="error-text"></span>
+          </div>
+
+          <button type="submit" id="btn-signin" class="btn btn-primary btn-signin">
+            <span id="signin-spinner" class="spinner-mini hidden"></span>
+            <span id="signin-label">Sign In</span>
+          </button>
+
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-top:0.25rem;">
+            <button type="button" id="btn-theme" class="btn btn-sm btn-secondary">Toggle Theme</button>
+            <a href="billing.html" class="btn btn-sm btn-secondary">Continue to POS →</a>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('login-logo').innerHTML = MedicPOS.icon('billing', 34);
+    document.getElementById('error-icon').innerHTML = MedicPOS.icon('error', 18);
+
+    let showPassword = false;
+    const passwordInput = document.getElementById('password');
+    const toggleIcon = document.getElementById('toggle-icon');
+    const toggleText = document.getElementById('toggle-text');
+    toggleIcon.innerHTML = MedicPOS.icon('eye', 16);
+
+    document.getElementById('toggle-password').addEventListener('click', () => {
+      showPassword = !showPassword;
+      passwordInput.type = showPassword ? 'text' : 'password';
+      toggleIcon.innerHTML = MedicPOS.icon(showPassword ? 'eye-off' : 'eye', 16);
+      toggleText.textContent = showPassword ? 'Hide' : 'Show';
+    });
+
+    document.getElementById('btn-theme').addEventListener('click', MedicPOS.toggleTheme);
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const username = document.getElementById('username').value.trim();
+      const password = passwordInput.value;
+
+      document.getElementById('username-error').classList.toggle('hidden', !!username);
+      document.getElementById('password-error').classList.toggle('hidden', !!password);
+      document.getElementById('error-alert').classList.add('hidden');
+      if (!username || !password) return;
+
+      const btn = document.getElementById('btn-signin');
+      const spinner = document.getElementById('signin-spinner');
+      const label = document.getElementById('signin-label');
+      btn.disabled = true;
+      spinner.classList.remove('hidden');
+      label.textContent = 'Signing in...';
+
+      try {
+        const res = await MedicPOS.api.post('/auth/login', { username, password });
+        const user = MedicPOS.setSession(res);
+        const roleHome = {
+          CASHIER: 'billing.html',
+          STOCK_MONITOR: 'inventory.html',
+          STOCK_KEEPER: 'medicines.html',
+          CUSTOMER_SUPPORT: 'returns.html',
+          ANALYST: 'reports.html',
+          MANAGER: 'reports.html',
+          ADMIN: 'billing.html'
+        };
+        window.location.href = roleHome[user.role] || 'billing.html';
+      } catch (err) {
+        document.getElementById('error-text').textContent = err.message || 'Invalid credentials or backend offline';
+        document.getElementById('error-alert').classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        spinner.classList.add('hidden');
+        label.textContent = 'Sign In';
+      }
+    });
+  </script>
+</body>
+</html>

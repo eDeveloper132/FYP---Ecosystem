@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Medicines — Medical Store POS</title>
+  <link rel="stylesheet" href="css/medicpos.css" />
+  <script src="js/medicpos-core.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="app-sidebar"></aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="screen-title"><span class="title-icon" id="title-icon"></span> Medicines</h1>
+          <p class="screen-subtitle">Manage your medicine catalog</p>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="btn btn-primary" id="btn-add-medicine">
+            <span id="add-icon"></span>
+            <span>Add Medicine</span>
+          </button>
+        </div>
+      </header>
+
+      <div id="api-banner" class="api-status-banner hidden"></div>
+
+      <section class="glass-card" id="medicines-container">
+        <div class="empty-state">
+          <div class="spinner"></div>
+          <p class="empty-message">Loading medicines...</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Add / Edit Medicine Modal -->
+  <div id="medicine-modal" class="modal-overlay hidden">
+    <div class="modal-container modal-large">
+      <div class="modal-header">
+        <h3 class="modal-title" id="med-modal-title">Add New Medicine</h3>
+        <button type="button" class="btn-close-modal" onclick="closeMedicineModal()" id="close-med-icon"></button>
+      </div>
+      <div class="modal-body">
+        <form id="medicine-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="med-name">Medicine Name <span class="required">*</span></label>
+              <input type="text" id="med-name" class="form-input" placeholder="Enter medicine name" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="med-manufacturer">Manufacturer <span class="required">*</span></label>
+              <input type="text" id="med-manufacturer" class="form-input" placeholder="Enter manufacturer name" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="med-category">Category</label>
+              <input type="text" id="med-category" class="form-input" placeholder="Enter category (optional)" />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="med-barcode">Barcode (GTIN/EAN)</label>
+              <input type="text" id="med-barcode" class="form-input" placeholder="Enter product barcode (optional)" />
+              <small class="form-hint">Barcode identifies the product, not individual units</small>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="med-hsn">HSN Code <span class="required">*</span></label>
+              <input type="text" id="med-hsn" class="form-input" placeholder="Enter HSN code" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="med-gst">GST % <span class="required">*</span></label>
+              <input type="number" id="med-gst" class="form-input" step="0.01" min="0" max="100" placeholder="0.00" required />
+            </div>
+            <div class="form-group form-group-full">
+              <label class="checkbox-label">
+                <input type="checkbox" id="med-prescription" />
+                <span>Prescription Required</span>
+              </label>
+            </div>
+
+            <div id="initial-stock-section" class="form-group-full">
+              <div class="section-divider"></div>
+              <h4 style="font-size:0.95rem; margin-bottom:0.2rem;">Initial Stock & Pricing (Optional)</h4>
+              <p class="form-hint" style="margin-bottom:0.75rem;">Add initial stock and pricing to automatically create a batch</p>
+              <div class="form-grid">
+                <div class="form-group">
+                  <label class="form-label" for="med-init-stock">Initial Stock</label>
+                  <input type="number" id="med-init-stock" class="form-input" min="0" step="1" placeholder="Quantity" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="med-batch-num">Batch Number</label>
+                  <input type="text" id="med-batch-num" class="form-input" placeholder="Batch number" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="med-expiry">Expiry Date</label>
+                  <input type="date" id="med-expiry" class="form-input" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="med-purchase-price">Purchase Price (₹)</label>
+                  <input type="number" id="med-purchase-price" class="form-input" step="0.01" min="0" placeholder="0.00" />
+                </div>
+                <div class="form-group">
+                  <label class="form-label" for="med-selling-price">Selling Price (₹)</label>
+                  <input type="number" id="med-selling-price" class="form-input" step="0.01" min="0" placeholder="0.00" />
+                </div>
+              </div>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeMedicineModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Medicine</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <!-- Manage Stock Modal -->
+  <div id="manage-stock-modal" class="modal-overlay hidden">
+    <div class="modal-container modal-large">
+      <div class="modal-header">
+        <h3 class="modal-title" id="manage-stock-title">Manage Stock</h3>
+        <button type="button" class="btn-close-modal" onclick="closeManageStockModal()" id="close-manage-icon"></button>
+      </div>
+      <div class="modal-body">
+        <div style="margin-bottom:1rem;">
+          <button type="button" class="btn btn-primary" onclick="openNewBatchModal()">+ Add New Batch</button>
+        </div>
+        <div id="batches-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Add New Batch Modal -->
+  <div id="new-batch-modal" class="modal-overlay hidden">
+    <div class="modal-container">
+      <div class="modal-header">
+        <h3 class="modal-title" id="new-batch-title">Add New Batch</h3>
+        <button type="button" class="btn-close-modal" onclick="closeNewBatchModal()" id="close-new-batch-icon"></button>
+      </div>
+      <div class="modal-body">
+        <form id="new-batch-form">
+          <div class="form-grid">
+            <div class="form-group">
+              <label class="form-label" for="nb-number">Batch Number <span class="required">*</span></label>
+              <input type="text" id="nb-number" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="nb-expiry">Expiry Date <span class="required">*</span></label>
+              <input type="date" id="nb-expiry" class="form-input" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="nb-purchase">Purchase Price (₹) <span class="required">*</span></label>
+              <input type="number" id="nb-purchase" class="form-input" step="0.01" min="0" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="nb-selling">Selling Price (₹) <span class="required">*</span></label>
+              <input type="number" id="nb-selling" class="form-input" step="0.01" min="0" required />
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="nb-qty">Quantity <span class="required">*</span></label>
+              <input type="number" id="nb-qty" class="form-input" min="0" step="1" required />
+            </div>
+          </div>
+          <div class="form-actions">
+            <button type="button" class="btn btn-secondary" onclick="closeNewBatchModal()">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save Batch</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    MedicPOS.renderSidebar('medicines');
+    document.getElementById('title-icon').innerHTML = MedicPOS.icon('medicines', 26);
+    document.getElementById('add-icon').innerHTML = MedicPOS.icon('medicines', 16);
+    document.getElementById('close-med-icon').innerHTML = MedicPOS.icon('error', 18);
+    document.getElementById('close-manage-icon').innerHTML = MedicPOS.icon('error', 18);
+    document.getElementById('close-new-batch-icon').innerHTML = MedicPOS.icon('error', 18);
+
+    let medicines = [];
+    let editingMedicine = null;
+    let managingMedicine = null;
+
+    function renderMedicines() {
+      const container = document.getElementById('medicines-container');
+      if (medicines.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">${MedicPOS.icon('medicines', 56)}</div>
+            <h3 class="empty-title">No medicines found</h3>
+            <p class="empty-message">Click "Add Medicine" to create your first medicine</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="data-table-container">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Manufacturer</th>
+                <th>Category</th>
+                <th>Stock</th>
+                <th>HSN Code</th>
+                <th>GST %</th>
+                <th>Prescription</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${medicines.map((m) => {
+                const stockBadge = m.outOfStock ? 'badge-danger' : (m.lowStock ? 'badge-warning' : 'badge-success');
+                return `
+                  <tr>
+                    <td><strong>${MedicPOS.escapeHtml(m.name)}</strong></td>
+                    <td>${MedicPOS.escapeHtml(m.manufacturer)}</td>
+                    <td>${MedicPOS.escapeHtml(m.category || '-')}</td>
+                    <td><span class="badge ${stockBadge}">${m.availableStock !== undefined ? m.availableStock + ' units' : '-'}</span></td>
+                    <td class="mono">${MedicPOS.escapeHtml(m.hsnCode)}</td>
+                    <td>${m.gstPercentage ?? 0}%</td>
+                    <td><span class="badge ${m.prescriptionRequired ? 'badge-warning' : 'badge-success'}">${m.prescriptionRequired ? 'Required' : 'Not Required'}</span></td>
+                    <td><span class="badge ${m.status === 'ACTIVE' ? 'badge-success' : 'badge-secondary'}">${MedicPOS.escapeHtml(m.status || 'ACTIVE')}</span></td>
+                    <td>
+                      <div class="action-buttons">
+                        <button class="btn btn-sm btn-secondary btn-icon-only" title="Manage Stock" onclick='openManageStock(${JSON.stringify(m)})'>${MedicPOS.icon('inventory', 15)}</button>
+                        <button class="btn btn-sm btn-secondary btn-icon-only" title="Edit" onclick='openMedicineModal(${JSON.stringify(m)})'>${MedicPOS.icon('medicines', 15)}</button>
+                        <button class="btn btn-sm btn-danger-outline btn-icon-only" title="Delete" onclick="deleteMedicine('${m.id}')">${MedicPOS.icon('error', 15)}</button>
+                      </div>
+                    </td>
+                  </tr>
+                `;
+              }).join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+    }
+
+    window.openMedicineModal = function (med = null) {
+      editingMedicine = med;
+      document.getElementById('med-modal-title').textContent = med ? 'Edit Medicine' : 'Add New Medicine';
+      document.getElementById('med-name').value = med ? med.name : '';
+      document.getElementById('med-manufacturer').value = med ? med.manufacturer : '';
+      document.getElementById('med-category').value = med ? (med.category || '') : '';
+      document.getElementById('med-barcode').value = med ? (med.barcode || '') : '';
+      document.getElementById('med-hsn').value = med ? med.hsnCode : '';
+      document.getElementById('med-gst').value = med ? med.gstPercentage : '';
+      document.getElementById('med-prescription').checked = med ? !!med.prescriptionRequired : false;
+      document.getElementById('initial-stock-section').classList.toggle('hidden', !!med);
+      document.getElementById('medicine-modal').classList.remove('hidden');
+    };
+    window.closeMedicineModal = () => document.getElementById('medicine-modal').classList.add('hidden');
+    document.getElementById('btn-add-medicine').addEventListener('click', () => openMedicineModal(null));
+
+    document.getElementById('medicine-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        name: document.getElementById('med-name').value.trim(),
+        manufacturer: document.getElementById('med-manufacturer').value.trim(),
+        category: document.getElementById('med-category').value.trim() || null,
+        barcode: document.getElementById('med-barcode').value.trim() || null,
+        hsnCode: document.getElementById('med-hsn').value.trim(),
+        gstPercentage: Number(document.getElementById('med-gst').value),
+        prescriptionRequired: document.getElementById('med-prescription').checked
+      };
+      try {
+        let saved;
+        if (editingMedicine) {
+          saved = await MedicPOS.api.put(`/pharmacist/medicines/${editingMedicine.id}`, payload);
+          MedicPOS.toast('Medicine updated successfully', 'success');
+        } else {
+          saved = await MedicPOS.api.post('/pharmacist/medicines', payload);
+          const initStock = document.getElementById('med-init-stock').value;
+          const batchNum = document.getElementById('med-batch-num').value.trim();
+          if (initStock && batchNum && saved && saved.id) {
+            await MedicPOS.api.post('/pharmacist/batches', {
+              medicineId: saved.id,
+              batchNumber: batchNum,
+              expiryDate: document.getElementById('med-expiry').value,
+              purchasePrice: Number(document.getElementById('med-purchase-price').value || 0),
+              sellingPrice: Number(document.getElementById('med-selling-price').value || 0),
+              quantityAvailable: Number(initStock)
+            });
+          }
+          MedicPOS.toast('Medicine created successfully', 'success');
+        }
+        closeMedicineModal();
+        loadMedicines();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to save medicine', 'error');
+      }
+    });
+
+    window.deleteMedicine = async function (id) {
+      if (!confirm('Delete this medicine?')) return;
+      try {
+        await MedicPOS.api.delete(`/pharmacist/medicines/${id}`);
+        MedicPOS.toast('Medicine deleted', 'success');
+        loadMedicines();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to delete medicine', 'error');
+      }
+    };
+
+    window.openManageStock = async function (med) {
+      managingMedicine = med;
+      document.getElementById('manage-stock-title').textContent = `Manage Stock — ${med.name}`;
+      document.getElementById('manage-stock-modal').classList.remove('hidden');
+      const container = document.getElementById('batches-container');
+      container.innerHTML = '<div class="empty-state"><div class="spinner"></div><p>Loading batches...</p></div>';
+      try {
+        const batches = await MedicPOS.api.get(`/pharmacist/batches/medicine/${med.id}`) || [];
+        if (batches.length === 0) {
+          container.innerHTML = '<div class="empty-state"><p class="empty-message">No batches found. Add a new batch to manage stock.</p></div>';
+          return;
+        }
+        container.innerHTML = `<div class="batches-grid">${batches.map((b) => `
+          <div class="batch-card ${b.expired ? 'batch-expired' : (b.quantityAvailable <= 10 ? 'batch-low-stock' : '')}">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:0.6rem;">
+              <div>
+                <strong class="mono">${MedicPOS.escapeHtml(b.batchNumber)}</strong>
+                <div class="form-hint">Expiry: ${MedicPOS.formatDate(b.expiryDate)}</div>
+              </div>
+              <div class="action-buttons">
+                <button class="btn btn-sm btn-secondary" onclick="promptUpdateBatchStock('${b.id}', ${b.quantityAvailable})">Update Stock</button>
+                <button class="btn btn-sm btn-danger-outline btn-icon-only" onclick="deleteBatchFromModal('${b.id}')">${MedicPOS.icon('error', 14)}</button>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:0.25rem; font-size:0.86rem;">
+              <div>Stock: <strong>${b.quantityAvailable} units</strong></div>
+              <div>Purchase: ${MedicPOS.formatCurrency(b.purchasePrice)}</div>
+              <div>Selling: ${MedicPOS.formatCurrency(b.sellingPrice)}</div>
+            </div>
+          </div>
+        `).join('')}</div>`;
+      } catch (err) {
+        container.innerHTML = `<div class="error-alert">${MedicPOS.escapeHtml(err.message)}</div>`;
+      }
+    };
+    window.closeManageStockModal = () => document.getElementById('manage-stock-modal').classList.add('hidden');
+
+    window.promptUpdateBatchStock = async function (batchId, currentQty) {
+      const next = prompt('Enter new available stock quantity:', String(currentQty));
+      if (next === null) return;
+      const qty = Number(next);
+      if (Number.isNaN(qty) || qty < 0) {
+        MedicPOS.toast('Enter a valid non-negative quantity', 'warning');
+        return;
+      }
+      try {
+        await MedicPOS.api.put(`/pharmacist/batches/${batchId}/stock`, { quantityAvailable: qty });
+        MedicPOS.toast('Batch stock updated', 'success');
+        if (managingMedicine) openManageStock(managingMedicine);
+        loadMedicines();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to update stock', 'error');
+      }
+    };
+
+    window.deleteBatchFromModal = async function (id) {
+      if (!confirm('Delete this batch?')) return;
+      try {
+        await MedicPOS.api.delete(`/pharmacist/batches/${id}`);
+        MedicPOS.toast('Batch deleted', 'success');
+        if (managingMedicine) openManageStock(managingMedicine);
+        loadMedicines();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to delete batch', 'error');
+      }
+    };
+
+    window.openNewBatchModal = function () {
+      if (!managingMedicine) return;
+      document.getElementById('new-batch-title').textContent = `Add New Batch — ${managingMedicine.name}`;
+      document.getElementById('new-batch-form').reset();
+      document.getElementById('new-batch-modal').classList.remove('hidden');
+    };
+    window.closeNewBatchModal = () => document.getElementById('new-batch-modal').classList.add('hidden');
+
+    document.getElementById('new-batch-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!managingMedicine) return;
+      try {
+        await MedicPOS.api.post('/pharmacist/batches', {
+          medicineId: managingMedicine.id,
+          batchNumber: document.getElementById('nb-number').value.trim(),
+          expiryDate: document.getElementById('nb-expiry').value,
+          purchasePrice: Number(document.getElementById('nb-purchase').value),
+          sellingPrice: Number(document.getElementById('nb-selling').value),
+          quantityAvailable: Number(document.getElementById('nb-qty').value)
+        });
+        MedicPOS.toast('Batch added successfully', 'success');
+        closeNewBatchModal();
+        openManageStock(managingMedicine);
+        loadMedicines();
+      } catch (err) {
+        MedicPOS.toast(err.message || 'Failed to add batch', 'error');
+      }
+    });
+
+    async function loadMedicines() {
+      MedicPOS.hideApiBanner('api-banner');
+      try {
+        medicines = await MedicPOS.api.get('/pharmacist/medicines') || [];
+      } catch (err) {
+        medicines = [];
+        MedicPOS.showApiBanner('api-banner', err.message || 'Unable to load medicines from backend');
+      }
+      renderMedicines();
+    }
+
+    loadMedicines();
+  </script>
+</body>
+</html>
