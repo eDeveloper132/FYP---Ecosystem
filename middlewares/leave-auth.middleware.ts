@@ -1,6 +1,6 @@
 import type { Response, NextFunction, RequestHandler } from 'express';
 import { LeaveUser, type LeaveUserRole } from '../models/leave/User.js';
-import { verifyLeaveToken } from '../helpers/leave-jwt.helper.js';
+import { jwtCenter } from '../helpers/jwt-center.js';
 import type { LeaveAuthRequest } from '../types/leave.types.js';
 
 export const requireLeaveAuth: RequestHandler = async (
@@ -9,18 +9,14 @@ export const requireLeaveAuth: RequestHandler = async (
   next: NextFunction
 ) => {
   try {
-    const authHeader = req.headers.authorization;
-    const token =
-      authHeader && authHeader.startsWith('Bearer ')
-        ? authHeader.slice(7).trim()
-        : null;
+    const token = jwtCenter.extractFromRequest(req, { bearer: true });
 
     if (!token) {
       res.status(401).json({ success: false, message: 'Unauthenticated' });
       return;
     }
 
-    const payload = verifyLeaveToken(token);
+    const payload = jwtCenter.verify('leave', token);
     if (!payload) {
       res.status(401).json({ success: false, message: 'Unauthenticated' });
       return;

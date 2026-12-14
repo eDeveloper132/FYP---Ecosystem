@@ -1,16 +1,9 @@
 import type { Request, Response } from 'express';
 import { ProcurementUser, type IProcurementRoles } from '../../models/procurement/User.js';
 import { comparePassword, hashPassword } from '../../helpers/password.helper.js';
-import {
-  signProcurementAccessToken,
-  signProcurementRefreshToken,
-  verifyProcurementRefreshToken
-} from '../../helpers/procurement-jwt.helper.js';
-import { env } from '../../config/env.js';
+import { jwtCenter } from '../../helpers/jwt-center.js';
 import { asyncHandler } from '../../helpers/api-error.helper.js';
 import { PROCUREMENT_ROLES, type ProcurementAuthRequest } from '../../types/procurement.types.js';
-
-const REFRESH_COOKIE_NAME = 'jwt';
 
 function extractRoleCodes(rolesObj: IProcurementRoles | undefined): number[] {
   if (!rolesObj) return [];
@@ -19,16 +12,6 @@ function extractRoleCodes(rolesObj: IProcurementRoles | undefined): number[] {
       ? (rolesObj as unknown as { toObject: () => Record<string, unknown> }).toObject()
       : (rolesObj as unknown as Record<string, unknown>);
   return Object.values(plain).filter((v): v is number => typeof v === 'number');
-}
-
-function cookieOptions() {
-  const isProd = env.nodeEnv === 'production';
-  return {
-    httpOnly: true,
-    sameSite: (isProd ? 'none' : 'lax') as 'none' | 'lax',
-    secure: isProd,
-    maxAge: env.procurementRefreshTtlSeconds * 1000
-  };
 }
 
 export const handleRegister = asyncHandler(async (req: Request, res: Response) => {
@@ -97,13 +80,17 @@ export const handleLogin = asyncHandler(async (req: Request, res: Response) => {
   const roles = extractRoleCodes(foundUser.roles);
   const companyname = foundUser.companyname;
 
-  const accessToken = signProcurementAccessToken(foundUser.username, roles, companyname);
-  const refreshToken = signProcurementRefreshToken(foundUser.username);
+  const accessToken = jwtCenter.sign('procurement-access', {
+    UserInfo: { username: foundUser.username, roles, companyname }
+  });
+  const refreshToken = jwtCenter.sign('procurement-refresh', {
+    username: foundUser.username
+  });
 
   foundUser.refreshToken = refreshToken;
   await foundUser.save();
 
-  res.cookie(REFRESH_COOKIE_NAME, refreshToken, cookieOptions());
+  jwtCenter.setCookie(res, 'procurement-refresh', refreshToken);
   res.status(200).json({
     username: foundUser.username,
     roles,
@@ -113,8 +100,7 @@ export const handleLogin = asyncHandler(async (req: Request, res: Response) => {
 });
 
 export const handleRefreshToken = asyncHandler(async (req: Request, res: Response) => {
-  const cookies = req.cookies as Record<string, string> | undefined;
-  const refreshToken = cookies?.[REFRESH_COOKIE_NAME];
+  const refreshToken = jwtCenter.extractFromRequest(req, { bearer: false, cookieName: 'jwt' });
   if (!refreshToken) {
     res.status(401).json({ message: 'Refresh token cookie is missing.' });
     return;
@@ -126,7 +112,7 @@ export const handleRefreshToken = asyncHandler(async (req: Request, res: Respons
     return;
   }
 
-  const decoded = verifyProcurementRefreshToken(refreshToken);
+  const decoded = jwtCenter.verify('procurement-refresh', refreshToken);
   if (!decoded || foundUser.username !== decoded.username) {
     res.status(403).json({ message: 'Forbidden. Invalid or expired refresh token.' });
     return;
@@ -134,7 +120,9 @@ export const handleRefreshToken = asyncHandler(async (req: Request, res: Respons
 
   const roles = extractRoleCodes(foundUser.roles);
   const companyname = foundUser.companyname;
-  const accessToken = signProcurementAccessToken(foundUser.username, roles, companyname);
+  const accessToken = jwtCenter.sign('procurement-access', {
+    UserInfo: { username: foundUser.username, roles, companyname }
+  });
 
   res.status(200).json({
     username: foundUser.username,
@@ -145,26 +133,23 @@ export const handleRefreshToken = asyncHandler(async (req: Request, res: Respons
 });
 
 export const handleLogout = asyncHandler(async (req: Request, res: Response) => {
-  const cookies = req.cookies as Record<string, string> | undefined;
-  const refreshToken = cookies?.[REFRESH_COOKIE_NAME];
-  const isProd = env.nodeEnv === 'production';
+  const refreshToken = jwtCenter.extractFromRequest(req, { bearer: false, cookieName: 'jwt' });
+  const bearerToken = jwtCenter.extractFromRequest(req, { bearer: true });
+  jwtCenter.revoke(bearerToken);
 
   if (!refreshToken) {
     res.sendStatus(204);
     return;
   }
 
+  jwtCenter.revoke(refreshToken);
   const foundUser = await ProcurementUser.findOne({ refreshToken });
   if (foundUser) {
     foundUser.refreshToken = '';
     await foundUser.save();
   }
 
-  res.clearCookie(REFRESH_COOKIE_NAME, {
-    httpOnly: true,
-    sameSite: isProd ? 'none' : 'lax',
-    secure: isProd
-  });
+  jwtCenter.clearCookie(res, 'procurement-refresh');
   res.sendStatus(204);
 });
 

@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { UserModel } from '../models/user.model.js';
 import { comparePassword } from '../helpers/password.helper.js';
-import { signJwt } from '../helpers/jwt.helper.js';
+import { jwtCenter } from '../helpers/jwt-center.js';
 import { logAudit } from '../helpers/audit.helper.js';
 import { AppError, asyncHandler } from '../helpers/api-error.helper.js';
 import type { AuthRequest } from '../types/medicpos.types.js';
@@ -27,7 +27,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     throw new AppError(401, 'Invalid username or password');
   }
 
-  const token = signJwt({
+  const token = jwtCenter.sign('medicpos', {
     sub: user._id.toString(),
     username: user.username,
     role: user.role
@@ -71,6 +71,8 @@ export const logout = asyncHandler(async (req: AuthRequest, res: Response) => {
     });
   }
 
-  res.clearCookie('auth_token');
+  const token = jwtCenter.extractFromRequest(req, { bearer: true, cookieName: 'auth_token' });
+  jwtCenter.revoke(token);
+  jwtCenter.clearCookie(res, 'medicpos');
   res.status(200).json({ message: 'Logged out successfully' });
 });

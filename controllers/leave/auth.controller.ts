@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import { LeaveUser } from '../../models/leave/User.js';
 import { comparePassword, hashPassword } from '../../helpers/password.helper.js';
-import { revokeLeaveToken, signLeaveToken } from '../../helpers/leave-jwt.helper.js';
+import { jwtCenter } from '../../helpers/jwt-center.js';
 import { isValidEmail } from '../../helpers/saasify-validation.helper.js';
 import { asyncHandler } from '../../helpers/api-error.helper.js';
 import type { LeaveAuthRequest } from '../../types/leave.types.js';
@@ -50,7 +50,7 @@ export const register = asyncHandler(async (req: Request, res: Response) => {
     phone: phone?.trim() || null
   });
 
-  const token = signLeaveToken(user._id.toString(), user.role);
+  const token = jwtCenter.sign('leave', { sub: user._id.toString(), role: user.role });
 
   res.status(201).json({
     success: true,
@@ -88,7 +88,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     return;
   }
 
-  const token = signLeaveToken(user._id.toString(), user.role);
+  const token = jwtCenter.sign('leave', { sub: user._id.toString(), role: user.role });
 
   res.status(200).json({
     success: true,
@@ -110,7 +110,7 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
 
 export const logout = (req: LeaveAuthRequest, res: Response): void => {
   if (req.leaveToken) {
-    revokeLeaveToken(req.leaveToken);
+    jwtCenter.revoke(req.leaveToken);
   }
   res.status(200).json({ success: true, message: 'Logout successful' });
 };

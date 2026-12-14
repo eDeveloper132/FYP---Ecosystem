@@ -1,25 +1,19 @@
 import type { Response, NextFunction } from 'express';
 import { UserModel } from '../models/user.model.js';
-import { verifyJwt } from '../helpers/jwt.helper.js';
+import { jwtCenter } from '../helpers/jwt-center.js';
 import { AppError } from '../helpers/api-error.helper.js';
 import type { AuthRequest, UserRole } from '../types/medicpos.types.js';
 
 export async function authenticate(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
   try {
-    const authHeader = req.headers.authorization;
-    const token =
-      authHeader && authHeader.startsWith('Bearer ')
-        ? authHeader.slice(7).trim()
-        : typeof req.cookies?.auth_token === 'string'
-          ? req.cookies.auth_token
-          : null;
+    const token = jwtCenter.extractFromRequest(req, { bearer: true, cookieName: 'auth_token' });
 
     if (!token) {
       next(new AppError(401, 'Authentication token is required'));
       return;
     }
 
-    const payload = verifyJwt(token);
+    const payload = jwtCenter.verify('medicpos', token);
     if (!payload) {
       next(new AppError(401, 'Invalid or expired authentication token'));
       return;

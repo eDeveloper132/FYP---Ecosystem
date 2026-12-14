@@ -1,7 +1,7 @@
 import type { Response } from 'express';
 import { SaasifyUser } from '../../models/saasify/User.js';
 import { asyncHandler } from '../../helpers/api-error.helper.js';
-import { clearSaasifyAuthCookie } from '../../helpers/saasify-jwt.helper.js';
+import { jwtCenter } from '../../helpers/jwt-center.js';
 import { isValidEmail } from '../../helpers/saasify-validation.helper.js';
 import type { SaasifyAuthRequest } from '../../types/saasify.types.js';
 
@@ -116,7 +116,7 @@ export const deleteAccount = asyncHandler(async (req: SaasifyAuthRequest, res: R
   }
 
   await SaasifyUser.findByIdAndDelete(userId);
-  clearSaasifyAuthCookie(res);
+  jwtCenter.clearCookie(res, 'saasify');
 
   res.status(200).json({ message: 'Account deleted successfully' });
 });

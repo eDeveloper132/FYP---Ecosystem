@@ -1,5 +1,5 @@
 import type { NextFunction, Response } from 'express';
-import { verifyProcurementAccessToken } from '../helpers/procurement-jwt.helper.js';
+import { jwtCenter } from '../helpers/jwt-center.js';
 import type { ProcurementAuthRequest } from '../types/procurement.types.js';
 
 export function verifyProcurementJWT(
@@ -7,14 +7,13 @@ export function verifyProcurementJWT(
   res: Response,
   next: NextFunction
 ): void {
-  const authHeader = req.headers.authorization || (req.headers.Authorization as string | undefined);
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  const token = jwtCenter.extractFromRequest(req, { bearer: true });
+  if (!token) {
     res.status(401).json({ message: 'Unauthorized. Bearer token required.' });
     return;
   }
 
-  const token = authHeader.slice(7).trim();
-  const decoded = verifyProcurementAccessToken(token);
+  const decoded = jwtCenter.verify('procurement-access', token);
   if (!decoded) {
     res.status(403).json({ message: 'Forbidden. Invalid or expired access token.' });
     return;

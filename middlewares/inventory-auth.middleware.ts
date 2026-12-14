@@ -1,6 +1,6 @@
 import type { NextFunction, Response } from 'express';
 import { InventoryAuthUser } from '../models/inventory/AuthUser.js';
-import { verifyInventoryToken } from '../helpers/inventory-jwt.helper.js';
+import { jwtCenter } from '../helpers/jwt-center.js';
 import type {
   InventoryAuthenticatedUser,
   InventoryAuthRequest
@@ -67,20 +67,14 @@ export async function requireInventoryAuth(
   res: Response,
   next: NextFunction
 ): Promise<void> {
-  const authHeader = req.headers.authorization || (req.headers.Authorization as string | undefined);
-  let token = '';
-  if (authHeader?.startsWith('Token ')) {
-    token = authHeader.slice(6).trim();
-  } else if (authHeader?.startsWith('Bearer ')) {
-    token = authHeader.slice(7).trim();
-  }
+  const token = jwtCenter.extractFromRequest(req, { bearer: true, tokenScheme: true });
 
   if (!token) {
     res.status(401).json({ error: 'Authentication credentials were not provided.' });
     return;
   }
 
-  const decoded = verifyInventoryToken(token);
+  const decoded = jwtCenter.verify('inventory', token);
   if (!decoded) {
     res.status(401).json({ error: 'Invalid or expired token.' });
     return;

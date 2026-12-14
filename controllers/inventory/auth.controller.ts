@@ -3,7 +3,7 @@ import mongoose from 'mongoose';
 import { InventoryAuthUser, type InventoryUserType } from '../../models/inventory/AuthUser.js';
 import { InventoryBusiness } from '../../models/inventory/Business.js';
 import { comparePassword, hashPassword } from '../../helpers/password.helper.js';
-import { revokeInventoryToken, signInventoryToken } from '../../helpers/inventory-jwt.helper.js';
+import { jwtCenter } from '../../helpers/jwt-center.js';
 import { serializeInventoryUser } from '../../middlewares/inventory-auth.middleware.js';
 import { asyncHandler } from '../../helpers/api-error.helper.js';
 import type { InventoryAuthRequest } from '../../types/inventory.types.js';
@@ -34,7 +34,11 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   user.last_login = new Date();
   await user.save();
 
-  const token = signInventoryToken(user._id.toString(), user.username, user.user_type);
+  const token = jwtCenter.sign('inventory', {
+    sub: user._id.toString(),
+    username: user.username,
+    user_type: user.user_type
+  });
   res.status(200).json({
     token,
     user: serializeInventoryUser(user)
@@ -166,7 +170,11 @@ export const register = asyncHandler(async (req: InventoryAuthRequest, res: Resp
   await created.populate('client', 'first_name last_name');
   await created.populate('business', 'name owner created_on updated_on');
 
-  const token = signInventoryToken(created._id.toString(), created.username, created.user_type);
+  const token = jwtCenter.sign('inventory', {
+    sub: created._id.toString(),
+    username: created.username,
+    user_type: created.user_type
+  });
   res.status(201).json({
     message: 'User registered successfully!',
     token,
@@ -188,7 +196,7 @@ export const profile = (req: InventoryAuthRequest, res: Response): void => {
 
 export const logout = (req: InventoryAuthRequest, res: Response): void => {
   if (req.inventoryToken) {
-    revokeInventoryToken(req.inventoryToken);
+    jwtCenter.revoke(req.inventoryToken);
   }
   res.status(200).json({ message: 'Logged out successfully.' });
 };

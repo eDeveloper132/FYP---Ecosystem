@@ -2,12 +2,7 @@ import type { Request, Response } from 'express';
 import { SaasifyUser } from '../../models/saasify/User.js';
 import { env } from '../../config/env.js';
 import { asyncHandler } from '../../helpers/api-error.helper.js';
-import {
-  clearSaasifyAuthCookie,
-  setSaasifyAuthCookie,
-  signSaasifyJwt,
-  verifySaasifyJwt
-} from '../../helpers/saasify-jwt.helper.js';
+import { jwtCenter } from '../../helpers/jwt-center.js';
 import {
   validateSaasifyLogin,
   validateSaasifySignup
@@ -28,8 +23,8 @@ export const signup = asyncHandler(async (req: Request, res: Response) => {
   }
 
   const user = await SaasifyUser.create({ email, password, name, role });
-  const token = signSaasifyJwt(user._id.toString(), user.role);
-  setSaasifyAuthCookie(res, token);
+  const token = jwtCenter.sign('saasify', { sub: user._id.toString(), role: user.role });
+  jwtCenter.setCookie(res, 'saasify', token);
 
   res.status(201).json({
     id: user._id.toString(),
@@ -59,8 +54,8 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
     return;
   }
 
-  const token = signSaasifyJwt(user._id.toString(), user.role);
-  setSaasifyAuthCookie(res, token);
+  const token = jwtCenter.sign('saasify', { sub: user._id.toString(), role: user.role });
+  jwtCenter.setCookie(res, 'saasify', token);
 
   res.status(200).json({
     id: user._id.toString(),
@@ -70,22 +65,22 @@ export const login = asyncHandler(async (req: Request, res: Response) => {
   });
 });
 
-export const logout = (_req: Request, res: Response): void => {
-  clearSaasifyAuthCookie(res);
+export const logout = (req: Request, res: Response): void => {
+  const token = jwtCenter.extractFromRequest(req, { cookieName: env.saasifyCookieName, bearer: true });
+  jwtCenter.revoke(token);
+  jwtCenter.clearCookie(res, 'saasify');
   res.status(204).send();
 };
 
 export const me = (req: Request, res: Response): void => {
-  const token = typeof req.cookies?.[env.saasifyCookieName] === 'string'
-    ? req.cookies[env.saasifyCookieName]
-    : null;
+  const token = jwtCenter.extractFromRequest(req, { cookieName: env.saasifyCookieName, bearer: true });
 
   if (!token) {
     res.status(200).json({ user: null });
     return;
   }
 
-  const decoded = verifySaasifyJwt(token);
+  const decoded = jwtCenter.verify('saasify', token);
   if (!decoded) {
     res.status(200).json({ user: null });
     return;

@@ -14,12 +14,12 @@ A unified, full-stack **TypeScript + Express 5 + MongoDB (Mongoose)** enterprise
 
 | Module | API Base Path | Frontend URL | Auth Mechanism | Module Docs |
 |---|---|---|---|---|
-| **Ecosystem Health** | `/health`, `/api/health` | — | Public | — |
-| **MedicPOS** | `/api/auth/*`, `/api/pharmacist/*`, `/api/cashier/*`, `/api/admin/*` | [`/`](public/index.html) | Bearer JWT (`jwt.helper.ts`) | [docs/medicpos/README.md](docs/medicpos/README.md) |
-| **SaaSify** | `/api/saasify/*` + `/api/csrf`, `/api/profile`, `/api/protected` | [`/saasify/`](public/saasify/index.html) | HttpOnly Cookie JWT + Double-Submit CSRF | [docs/saasify/README.md](docs/saasify/README.md) |
-| **Employee Leave (LeaveFlow)** | `/api/leave/*` | [`/leave/`](public/leave/index.html) | Scoped Bearer JWT (revokable on logout) | [docs/leave/README.md](docs/leave/README.md) · [API Docs](docs/leave/API_DOCUMENTATION.md) |
-| **Procurement System** | `/api/procurement/*` | API-only | Access Bearer JWT + HttpOnly Refresh Cookie | [docs/procurement/README.md](docs/procurement/README.md) |
-| **Inventory System** | `/api/inventory/*` + legacy `/api/v1/*` | API-only | Scoped JWT (`Token` or `Bearer` header) | [docs/inventory/README.md](docs/inventory/README.md) |
+| **Ecosystem Health & JWT Center** | `/health`, `/api/health`, `/api/jwt/status` | — | Public (metadata only, no secrets) | — |
+| **MedicPOS** | `/api/auth/*`, `/api/pharmacist/*`, `/api/cashier/*`, `/api/admin/*` | [`/`](public/index.html) | Centralized JWT Center (`scope: 'medicpos'`) | [docs/medicpos/README.md](docs/medicpos/README.md) |
+| **SaaSify** | `/api/saasify/*` + `/api/csrf`, `/api/profile`, `/api/protected` | [`/saasify/`](public/saasify/index.html) | Centralized JWT Center (`scope: 'saasify'`) + CSRF | [docs/saasify/README.md](docs/saasify/README.md) |
+| **Employee Leave (LeaveFlow)** | `/api/leave/*` | [`/leave/`](public/leave/index.html) | Centralized JWT Center (`scope: 'leave'`) | [docs/leave/README.md](docs/leave/README.md) · [API Docs](docs/leave/API_DOCUMENTATION.md) |
+| **Procurement System** | `/api/procurement/*` | API-only | Centralized JWT Center (`procurement-access` / `procurement-refresh`) | [docs/procurement/README.md](docs/procurement/README.md) |
+| **Inventory System** | `/api/inventory/*` + legacy `/api/v1/*` | API-only | Centralized JWT Center (`scope: 'inventory'`, `Token` or `Bearer`) | [docs/inventory/README.md](docs/inventory/README.md) |
 
 ---
 
@@ -57,7 +57,9 @@ Ecosystem - FYP/
 │   ├── procurement/             # Procurement Mongoose models (User, Employee, Item, ItemRequest, PurchasedItem)
 │   └── inventory/               # Inventory Mongoose models (AuthUser, Business, Category, Item, Stock, Supplier, Transaction)
 ├── middlewares/                 # Auth, RBAC, CSRF, security headers, rate limiting, error & 404 handlers
-├── helpers/                     # Scoped JWT helpers, bcrypt password helper, date/mail/PDF/audit utilities
+├── helpers/
+│   ├── jwt-center.ts            # Centralized JWT Controlling Center (all 6 scopes, signing, verify, revoke, cookies)
+│   └── *.helper.ts              # bcrypt password helper, date/mail/PDF/audit/validation utilities
 ├── types/                       # TypeScript interfaces & role definitions per module
 ├── public/
 │   ├── *.html, css/, js/        # MedicPOS standalone HTML frontend (12 pages)
@@ -234,5 +236,5 @@ Every integration, migration, audit, and verification milestone is logged chrono
 ## Security & Secret Hygiene
 
 - All sensitive files (`.env*`, certificates, keys, credential JSONs, service accounts, database dumps) are excluded via the root [`.gitignore`](.gitignore).
-- Every module uses isolated JWT token scopes or dedicated secrets, `bcrypt` password hashing, and explicit role/ownership checks.
+- Every JWT across all 5 modules is governed by a single **Centralized JWT Controlling Center** ([`helpers/jwt-center.ts`](helpers/jwt-center.ts)) with strict issuer (`ecosystem-jwt-center`), per-module scopes (`medicpos`, `saasify`, `leave`, `procurement-access`, `procurement-refresh`, `inventory`), unique `jti` IDs, centralized revocation on logout, unified cookie controls, and safe runtime telemetry at `GET /api/jwt/status`.
 - Change all default JWT secrets and demo passwords before deploying to production.
